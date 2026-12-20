@@ -145,3 +145,4 @@ label.check{display:flex;align-items:center;gap:10px;min-height:48px}label.check
 [hidden]{display:none!important}
 @media print{.paper thead{display:table-header-group}.paper tr,.paper footer{break-inside:avoid}}
 .linkCode{font-size:32px;letter-spacing:2px}
+.legalNote{display:block;margin:4px 0;line-height:1.45}.aboutBlock .link,.orgBlock>button.link{display:flex;align-items:center;min-height:44px;text-align:left}.aboutBlock small a,.start small a{color:inherit;text-decoration:underline}.feedbackLinks a.wide{display:flex;align-items:center;justify-content:center;text-decoration:none;box-sizing:border-box}.privacyText{max-height:60vh;overflow:auto;line-height:1.5}button.danger{background:#a3341f}#signup .sent{color:#007569}.start small{display:block;line-height:1.9}
