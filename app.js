@@ -609,9 +609,9 @@ function jobForm(i=-1,clientIndex=-1,thenAction=-1){
  const j=jobs[i]||{},c=jobs[clientIndex]||j
  const entry=(k,t,v,req=true)=>input(t,k,v||'','text','maxlength="110" '+(req?'required':''))
  formBox(i<0?'Nouveau chantier':'Modifier le chantier',entry('title','Chantier',j.title)+entry('client','Client',c.client)+entry('address','Adresse du chantier',j.address)+
- '<div class="pair">'+entry('phone','Téléphone',c.phone,false)+input('E-mail','email',c.email,'email','maxlength="120"')+'</div>'+entry('source','Origine du contact',c.source,false)+customerFields(c)+input('Avancement (%)','percent',j.percent||0,'number','required min="0" max="100"'),i<0?'Créer le chantier':'Enregistrer',v=>{
+ '<div class="pair">'+entry('phone','Téléphone',c.phone,false)+input('E-mail','email',c.email,'email','maxlength="120"')+'</div>'+entry('source','Origine du contact',c.source,false)+customerFields(c)+input('Avancement (%)','percent',j.percent||0,'number','required min="0" max="100"')+'<label class="stopChoice"><input name="stopped" type="checkbox" value="yes" '+(j.stopped?'checked':'')+'><span>Chantier arrêté<small>Décocher pour reprendre au même avancement.</small></span></label>',i<0?'Créer le chantier':'Enregistrer',v=>{
  if(['client','title','address'].some(k=>!v[k].trim()))return alert('Indiquez un chantier, un client et une adresse.')
- v.percent=Number(v.percent);v.buyerSiren=(v.buyerSiren||'').replace(/\s/g,'');if(v.customerType!=='pro'){v.vatId='';v.buyerSiren=''}
+ v.percent=Number(v.percent);v.stopped=v.stopped==='yes';v.buyerSiren=(v.buyerSiren||'').replace(/\s/g,'');if(v.customerType!=='pro'){v.vatId='';v.buyerSiren=''}
  const uid=i<0?crypto.randomUUID():j.uid
  save(()=>{if(i<0)jobs.push({...v,uid,clientId:c.clientId||crypto.randomUUID(),notes:[],photos:[],dims:[],docs:[]});else Object.assign(j,v)},()=>{const target=jobs.findIndex(x=>x.uid===uid);if(thenAction<0)return openJob(target);select(target);if(thenAction<3)sheet();action(thenAction)})
  })
@@ -713,8 +713,8 @@ function todayList(){
 function overview(){
  if(!state)return welcome()
  if(!jobs.length)return dashboard()
- let active=jobs.map((j,i)=>({j,i})).filter(({j})=>j.percent<100&&(!j.prospect||j.percent>0)&&(j.percent>0||!j.docs.length||j.docs.some(q=>q.invoice||q.status==='Accepté'||!q.status||q.status==='Brouillon')))
- render(title('Aujourd’hui',day(),btn(icons[0]+'Ajouter','menu()','pill'))+'<div class="grid"><div>'+todayList()+quick(true)+'</div><div><h2>Chantiers en cours <span>'+active.length+(active.length>1?' actifs':' actif')+'</span></h2><section>'+(active.map(({j,i})=>'<article role="button" tabindex="0" onclick="openJob('+i+')"><div><div class="row"><b>'+e(j.title)+' · '+short(j)+'</b><small>'+j.percent+' %</small></div><progress max="100" value="'+j.percent+'"></progress></div>'+icons[2]+'</article>').join('')||'<article>Tout est terminé</article>')+'</section>'+reminders()+'</div></div>',0)
+ let active=jobs.map((j,i)=>({j,i})).filter(({j})=>!j.stopped&&j.percent<100&&(!j.prospect||j.percent>0)&&(j.percent>0||!j.docs.length||j.docs.some(q=>q.invoice||q.status==='Accepté'||!q.status||q.status==='Brouillon')))
+ render(title('Aujourd’hui',day(),btn(icons[0]+'Ajouter','menu()','pill'))+'<div class="grid"><div>'+todayList()+quick(true)+'</div><div><h2>Chantiers en cours <span>'+active.length+(active.length>1?' actifs':' actif')+'</span></h2><section>'+(active.map(({j,i})=>'<article role="button" tabindex="0" onclick="openJob('+i+')"><div><div class="row"><b>'+e(j.title)+' · '+short(j)+'</b><small>'+j.percent+' %</small></div><progress max="100" value="'+j.percent+'"></progress></div>'+icons[2]+'</article>').join('')||'<article>Aucun chantier en cours</article>')+'</section>'+reminders()+'</div></div>',0)
 }
 function entries(){return jobs.flatMap((j,i)=>j.docs.map((q,k)=>({q,i,k,j})))}
 const paidOn=Core.paidOn
@@ -1099,7 +1099,7 @@ function estimate(){
  formBox('Estimer le coût du temps','<p>'+e(j.client)+' · '+num(h)+' h sur ce chantier</p>'+input('Coût d’une heure (€)','rate','','number','step=".01" min="0" required')+'<small>Estimation sur toutes les dates. Évitez de compter deux fois une dépense déjà saisie.</small>','Calculer',d=>popup('Solde après coût du temps','<p>Solde de trésorerie · '+money(s.net)+'</p><p>Temps estimé · '+money(Math.round(d.rate*h*100))+'</p><strong>'+money(s.net-Math.round(d.rate*h*100))+'</strong><small>Estimation avant les autres charges et taxes.</small>'))
 }
 
-const LABELS={title:'Nom du chantier',client:'Client',address:'Adresse',phone:'Téléphone',email:'E-mail',source:'Origine du contact',percent:'Avancement (%)',vatId:'N° de TVA',name:'Désignation',l:'Longueur',w:'Largeur',task:'Objet du rendez-vous',when:'Date du rendez-vous',h:'Heures',val:'Montant',text:'Libellé',date:'Date',ok:'Achat'}
+const LABELS={title:'Nom du chantier',client:'Client',address:'Adresse',phone:'Téléphone',email:'E-mail',source:'Origine du contact',stopped:'Chantier arrêté',percent:'Avancement (%)',vatId:'N° de TVA',name:'Désignation',l:'Longueur',w:'Largeur',task:'Objet du rendez-vous',when:'Date du rendez-vous',h:'Heures',val:'Montant',text:'Libellé',date:'Date',ok:'Achat'}
 const shown=(f,v)=>v==null||v===''?'vide':f==='val'?money(v):f==='ok'?(v?'acheté':'à acheter'):f==='when'?plainDate(v.slice(0,10))+' '+v.slice(11):typeof v==='object'?'autre version':String(v)
 function conflictBox(j){
  return (j.conflicts||[]).length?'<section class="edit conflicts" role="status"><b>Modifié sur deux appareils</b><p>Les deux valeurs sont conservées. Choisissez la bonne.</p>'+j.conflicts.map((c,n)=>'<div class="conflict"><small>'+e(LABELS[c.field]||c.field)+'</small>'+btn('Garder « '+e(shown(c.field,c.kept))+' »','settle('+n+',false)','secondary')+btn('Reprendre « '+e(shown(c.field,c.other))+' »','settle('+n+',true)','secondary')+'</div>').join('')+'</section>':''
@@ -1111,9 +1111,9 @@ function settle(n,other){
   job.conflicts.splice(n,1)
  },()=>{statusBar();sheet()})
 }
-const jobStatus=j=>j.percent>=100?'Terminé':j.percent>0?'En cours':'À démarrer'
+const jobStatus=j=>j.stopped?'Arrêté':j.percent>=100?'Terminé':j.percent>0?'En cours':'À démarrer'
 const badge=t=>{
- const phase=t==='À démarrer'?'planned':t==='En cours'?'underway':t==='Terminé'?'finished':''
+ const phase=t==='Arrêté'?'stopped':t==='À démarrer'?'planned':t==='En cours'?'underway':t==='Terminé'?'finished':''
  const tone=phase|| (t==='En retard'?'urgent':['Accepté','Réglée'].includes(t)?'good':'')
  return '<span class="badge '+tone+'">'+(phase?'<i aria-hidden="true"></i>':'')+e(t)+'</span>'
 }
