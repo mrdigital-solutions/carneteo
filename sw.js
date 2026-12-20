@@ -1,4 +1,4 @@
-const cacheName='carneteo-22'
+const cacheName='carneteo-23'
 const shell=['/','/style.css','/app.js','/core.js','/manifest.webmanifest','/icon.svg','/192.png','/512.png','/maskable.png','/apple-touch-icon.png']
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const c=await caches.open(cacheName)
@@ -21,3 +21,10 @@ self.addEventListener('fetch',e=>{
  }catch{return await c.match(u.pathname)||Response.error()}
  })())
 })
+
+// Notifications de rendez-vous envoyées par le serveur.
+self.addEventListener('push',e=>{let d={};try{d=e.data.json()}catch{}
+ e.waitUntil(self.registration.showNotification(d.title||'Carnetéo',{body:d.body||'',icon:'/192.png',badge:'/192.png',tag:d.tag||'carneteo',data:{url:d.url||'/'}}))})
+self.addEventListener('notificationclick',e=>{e.notification.close()
+ const url=new URL(e.notification.data?.url||'/',self.location.origin).href
+ e.waitUntil(clients.matchAll({type:'window',includeUncontrolled:true}).then(list=>{const w=list.find(c=>'focus' in c);if(w){w.navigate?.(url);return w.focus()}return clients.openWindow(url)}))})

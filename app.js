@@ -510,7 +510,7 @@ async function backup(){
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({exporte:new Date().toISOString(),...state,registre})],{type:'application/json'}));a.download='Carneteo-'+dateKey()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
 }
 // Deux appareils ont changé les paramètres : on réunit les deux sans rien retaper.
-const SETTING={address:'Adresse',siret:'SIRET',legal:'Forme juridique',register:'Immatriculation',vatNumber:'N° de TVA',insurance:'Assurance',iban:'IBAN',terms:'Conditions de règlement',mediator:'Médiateur',regime:'Régime de TVA',logo:'Logo',prices:'Prix',goal:'Objectif',tax:'TVA par défaut'}
+const SETTING={address:'Adresse',siret:'SIRET',legal:'Forme juridique',register:'Immatriculation',vatNumber:'N° de TVA',insurance:'Assurance',iban:'IBAN',terms:'Conditions de règlement',mediator:'Médiateur',regime:'Régime de TVA',logo:'Logo',prices:'Prix',goal:'Objectif',tax:'TVA par défaut',remindMail:'E-mail de rappel',remindPush:'Notifications',remindBefore:'Délai de rappel'}
 async function storeSettings(data,next,again=0){
  const base=state.details,r=await post('/settings',{details:data,version:state.settingsVersion||0}).catch(()=>null)
  if(r?.status===409&&again<3){
@@ -526,6 +526,65 @@ async function storeSettings(data,next,again=0){
  }
  if(!r?.ok)return alert('Enregistrement impossible. Vérifiez la connexion et la taille du logo.')
  state.settingsVersion=(await r.json()).version;state.details=data;remember().catch(()=>{});dialog.close();next()
+}
+// Rappels : ajouter un rendez-vous à l'agenda du téléphone, notifications, e-mail la veille.
+const CAL_ICON='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v4M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18M12 14v4M10 16h4"/></svg>'
+function visitEvent(i,k){
+ const v=visits().find(x=>x.i===i&&x.k===k),j=jobs[i];if(!v||!j)return null
+ const start=new Date(v.when),end=new Date(start.getTime()+3600000)
+ return {start,end,title:v.task+' · '+j.client,place:j.address||'',note:[j.title,j.phone?'Tél. '+j.phone:''].filter(Boolean).join(' · ')+'\nCarnetéo',key:(j.uid||j.id||i)+'-'+v.when}
+}
+function addToCalendar(i,k){
+ const ev=visitEvent(i,k);if(!ev)return
+ const g=d=>d.toISOString().replace(/[-:]/g,'').slice(0,15)+'Z'
+ const google='https://calendar.google.com/calendar/render?'+new URLSearchParams({action:'TEMPLATE',text:ev.title,dates:g(ev.start)+'/'+g(ev.end),details:ev.note,location:ev.place})
+ popup('Ajouter à mon agenda','<p>Le rendez-vous s’ajoute à l’agenda de votre téléphone, qui vous le rappellera comme les autres.</p><a class="link moreLink" href="'+e(google)+'" target="_blank" rel="noopener">Google Agenda</a>'+btn('iPhone, Outlook ou autre agenda','icsFile('+i+','+k+')','link moreLink')+'<small>Le fichier ajoute aussi un rappel 1 heure avant.</small>')
+}
+function icsFile(i,k){
+ const ev=visitEvent(i,k);if(!ev)return
+ const t=d=>d.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,''),x=s=>String(s).replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\r?\n/g,'\\n')
+ const text=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//MR Digital Solutions//Carneteo//FR','CALSCALE:GREGORIAN','METHOD:PUBLISH','BEGIN:VEVENT','UID:'+x(ev.key)+'@carneteo.mrdigitalsolutions.fr','DTSTAMP:'+t(new Date()),'DTSTART:'+t(ev.start),'DTEND:'+t(ev.end),'SUMMARY:'+x(ev.title),'LOCATION:'+x(ev.place),'DESCRIPTION:'+x(ev.note),'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+x(ev.title),'TRIGGER:-PT60M','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n')+'\r\n'
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/calendar;charset=utf-8'}));a.download='rendez-vous-'+ev.start.toISOString().slice(0,10)+'.ics';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);dialog.close()
+}
+// Réglages des rappels, dans Paramètres
+const pushReady=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window&&Boolean(window.CARNETEO?.vapid)
+const isIphone=()=>/iPhone|iPad|iPod/.test(navigator.userAgent)&&!matchMedia('(display-mode: standalone)').matches&&!navigator.standalone
+function remindSection(){
+ const d=state.details,before=String(d.remindBefore||60)
+ setTimeout(pushState)
+ return '<h2>Rappels</h2><section class="orgBlock remindBlock">'+
+  '<label class="check"><input type="checkbox" '+(d.remindMail!==false?'checked':'')+' onchange="setReminder({remindMail:this.checked})"><span>E-mail la veille à 18 h, avec le programme du lendemain</span></label>'+
+  '<label class="check"><input type="checkbox" '+(d.remindPush!==false?'checked':'')+' onchange="setReminder({remindPush:this.checked})"><span>Notification sur le téléphone avant chaque rendez-vous</span></label>'+
+  '<label>Me prévenir<select onchange="setReminder({remindBefore:Number(this.value)})">'+[[15,'15 minutes avant'],[30,'30 minutes avant'],[60,'1 heure avant'],[120,'2 heures avant'],[1440,'La veille, même heure']].map(([v,t])=>'<option value="'+v+'" '+(before===String(v)?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+
+  '<div id="pushBox"></div><small>Chaque rendez-vous peut aussi être ajouté à l’agenda du téléphone, depuis l’Agenda.</small></section>'
+}
+function setReminder(patch){storeSettings({...state.details,...patch},()=>{const s=$('#saveStatus');if(s)s.textContent='Rappels enregistrés.'})}
+async function pushState(){
+ const box=$('#pushBox');if(!box)return
+ if(state.demo){box.innerHTML='';return}
+ if(isIphone()){box.innerHTML='<p class="pushNote">Sur iPhone, les notifications marchent quand Carnetéo est sur l’écran d’accueil : touchez Partager, puis « Sur l’écran d’accueil », et ouvrez Carnetéo depuis l’icône.</p>';return}
+ if(!pushReady()){box.innerHTML='<p class="pushNote">Ce navigateur ne permet pas les notifications. Ajoutez plutôt vos rendez-vous à l’agenda du téléphone.</p>';return}
+ const reg=await navigator.serviceWorker.getRegistration().catch(()=>null),sub=await reg?.pushManager.getSubscription().catch(()=>null)
+ if(Notification.permission==='denied'){box.innerHTML='<p class="pushNote">Les notifications sont bloquées pour Carnetéo. Autorisez-les dans les réglages du navigateur ou du téléphone, puis revenez ici.</p>';return}
+ box.innerHTML=sub?'<p class="pushOn">Notifications activées sur cet appareil.</p>'+btn('Envoyer une notification d’essai','testPush()','link')+btn('Désactiver sur cet appareil','pushOff()','link'):btn(CAL_ICON.replace('M12 14v4M10 16h4','')+'Activer les notifications sur cet appareil','pushOn()','primary pushButton')
+}
+async function pushOn(){
+ try{
+  if(await Notification.requestPermission()!=='granted')return pushState()
+  const reg=await navigator.serviceWorker.ready,key=Uint8Array.from(atob(CARNETEO.vapid.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-CARNETEO.vapid.length%4)%4)),c=>c.charCodeAt(0))
+  const sub=await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key})
+  const r=await post('/push',sub.toJSON());if(!r.ok)throw Error(r.status)
+  await pushState();testPush()
+ }catch(err){alert('Activation impossible sur cet appareil. Vérifiez la connexion, puis réessayez.');pushState()}
+}
+async function pushOff(){
+ const reg=await navigator.serviceWorker.getRegistration().catch(()=>null),sub=await reg?.pushManager.getSubscription()
+ if(sub){await post('/push/off',{endpoint:sub.endpoint}).catch(()=>{});await sub.unsubscribe().catch(()=>{})}
+ pushState()
+}
+async function testPush(){
+ const r=await post('/push/test',{}).catch(()=>null),n=r?.ok?(await r.json()).sent:0
+ const s=$('#pushBox');if(s&&!n)s.insertAdjacentHTML('beforeend','<p class="pushNote">La notification d’essai n’a pas pu partir. Réessayez dans un instant.</p>')
 }
 async function newKey(){
  if(!confirm('Remplacer la clé et fermer les autres sessions ? L’ancienne clé et les codes en attente seront annulés.'))return
@@ -827,7 +886,7 @@ function calendar(daySelected=dateKey()){
  const visitsToday=selected.map(v=>{
  const j=jobs[v.i]
  return `<div class="visitItem"><button class="visitInfo" aria-label="Modifier le rendez-vous de ${e(v.when.slice(11))} · ${e(v.task)}" onclick="visitForm(${v.i},${v.k})"><time>${e(v.when.slice(11))}</time><span class="visitText"><b>${e(v.task)}</b><span>${e(j.client)} · ${e(j.title)}</span><small>${icons[9]}${e(j.address)}</small></span></button>
- <div class="visitActions">${btn('Ouvrir le chantier '+icons[1],'openJob('+v.i+')','openVisit')}<button class="editVisit" aria-label="Modifier la visite" title="Modifier la visite" onclick="visitForm(${v.i},${v.k})">${icons[3]}</button></div></div>`
+ <div class="visitActions">${btn('Ouvrir le chantier '+icons[1],'openJob('+v.i+')','openVisit')}<button class="editVisit" aria-label="Ajouter à mon agenda" title="Ajouter à mon agenda" onclick="addToCalendar(${v.i},${v.k})">${CAL_ICON}</button><button class="editVisit" aria-label="Modifier la visite" title="Modifier la visite" onclick="visitForm(${v.i},${v.k})">${icons[3]}</button></div></div>`
  }).join('')
  render(`<div class="agendaView">${title('Agenda',monthEvents.length+' rendez-vous ce mois-ci',btn(icons[0]+'<span><span class="visitVerb">Ajouter un </span>rendez-vous</span>',"visitForm(0,-1,'"+daySelected+"')"))}
  <div class="agendaGrid"><section class="monthCard"><div class="row"><button aria-label="Mois précédent" onclick="calendar('${shiftMonth(m,-1)}-01')">${icons[2]}</button><b>${labelMonth(m)}</b><button aria-label="Mois suivant" onclick="calendar('${shiftMonth(m,1)}-01')">${icons[2]}</button></div>
@@ -1493,7 +1552,7 @@ function helpCarneteo(){popup('Aide et mentions légales','<p>Une question, un s
 function accountSections(){
  if(state.demo)return ''
  const l=(f,t,c='')=>'<button type="button" class="link '+c+'" onclick="'+f+'">'+t+'</button>'
- return '<div class="grid orgGrid settingsMore"><div><h2>Abonnement</h2><section class="orgBlock"><p>Votre formule et vos paiements.</p>'+l('subscription()','Voir mon abonnement')+'</section>'+
+ return '<div class="grid orgGrid settingsMore"><div><h2>Abonnement</h2><section class="orgBlock"><p>Votre formule et vos paiements.</p>'+l('subscription()','Voir mon abonnement')+'</section>'+remindSection()+
   '<h2>Appareils et sécurité</h2><section class="orgBlock"><b>'+e(state.name)+'</b><small>'+e(state.email)+'</small>'+l('linkDevice()','Connecter un autre appareil')+l('revokeOthers()','Déconnecter les autres appareils')+l('newKey()','Créer une nouvelle clé')+'</section></div>'+
   '<div><h2>Mes données</h2><section class="orgBlock"><p>Vos chantiers, devis et factures vous appartiennent.</p>'+l('backup()','Exporter mes données')+l('deleteAccount()','Supprimer mon compte','dangerLink')+'</section>'+
   '<h2>Aide</h2><section class="orgBlock aboutBlock"><p>Une question, un blocage ou une idée ? Écrivez-nous à <a href="mailto:contact@mrdigitalsolutions.fr">contact@mrdigitalsolutions.fr</a>, nous lisons chaque message.</p>'+l('feedback()','Donner mon avis')+l('useTerms()','Conditions générales de vente')+l('privacy()','Confidentialité')+l('legal()','Mentions légales')+
