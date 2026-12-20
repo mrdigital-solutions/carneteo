@@ -70,6 +70,7 @@ async function issueDoc(i,k){
  const q=jobs[i].docs[k],credit=q.kind==='avoir'
  if(!q?.draft||busy)return
  if(queue.length||offline)return alert('Votre document est gardé en brouillon. Reconnectez-vous pour le valider.')
+ if(jobs[i].customerType==='pro'&&!/^[0-9]{9}$/.test(jobs[i].buyerSiren||'')&&q.kind!=='avoir')return alert('Complétez le SIREN du client dans Modifier le chantier, rubrique Facturation. Le brouillon est conservé.')
  if(!state.demo&&(!/^\d{14}$/.test(state.details.siret||'')||!String(state.details.address||'').trim()))return askCompany(()=>{manageDoc(i,k);issueDoc(i,k)})
  if(!confirm('Valider '+(credit?'cet avoir':'cette facture')+' de '+money(q.total)+' TTC ? Le numéro sera définitif et le contenu ne pourra plus être modifié. Aucun envoi au client.'))return
  busy=true
@@ -279,8 +280,8 @@ function welcome(mode='signup'){if(!location.hash||['#/connexion','#/inscription
  <h1>${login?'Bon retour':'Créer mon espace'}</h1>
  <form id="signup">${input('E-mail','email','','email','required autocomplete="email" placeholder="nom@entreprise.fr" maxlength="180"')}
  ${login?input('Clé personnelle ou code à 8 chiffres','key','','password','required autocomplete="current-password"')+'<small>Sur un nouveau téléphone : ouvrez Carnetéo sur l’appareil déjà connecté, touchez vos initiales puis « Connecter un autre appareil ».</small><button type="button" class="link lostKey" onclick="lostKey()">Clé perdue ? Recevoir un code par e-mail</button>':input('Nom de l’entreprise','name','','text','required maxlength="80" placeholder="Atelier Rivière"')+`<label>Métier<select name="trade" required><option value="">Choisir un métier</option>${Object.keys(trades).map(t=>'<option>'+t+'</option>').join('')}</select></label><small>Votre métier prépare des tarifs d’exemple modifiables.</small>${input('Code d’invitation','invite',sessionStorage.ctInvite||'','text','required autocomplete="off" maxlength="80"')}`}
- <div role="alert"></div><button class="wide">${login?'Me connecter':'Créer mon espace'} ${icons[1]}</button></form>
- <small>Accès sur invitation<br>Une application <a href="https://mrdigitalsolutions.fr/" target="_blank" rel="noopener">MR Digital Solutions</a></small>${btn('Confidentialité','privacy()','link')}</section></div>`
+ <div role="alert"></div>${login?'':'<small>En créant votre espace, vous acceptez les conditions d’utilisation de l’essai. Utilisez des données fictives.</small>'}<button class="wide">${login?'Me connecter':'Créer mon espace'} ${icons[1]}</button></form>
+ <small>Accès sur invitation · Essai gratuit<br>Une application <a href="https://mrdigitalsolutions.fr/" target="_blank" rel="noopener">MR Digital Solutions</a></small>${btn('Conditions d’utilisation','useTerms()','link')}${btn('Confidentialité','privacy()','link')}</section></div>`
  $('#signup').onsubmit=ev=>{ev.preventDefault();authenticate(mode,Object.fromEntries(new FormData(ev.target)))}
 }
 async function authenticate(mode,body){
@@ -313,11 +314,86 @@ function feedback(){
  const text='Bonjour, voici mon avis sur Carnetéo.\n\nCe qui me fait gagner du temps :\n\nCe qui bloque ou n’est pas clair :\n\nCe qui manque pour mon métier ('+state.trade+') :\n\nAppareil : '+(/Android/.test(navigator.userAgent)?'Android':/iPhone|iPad/.test(navigator.userAgent)?'iPhone ou iPad':'Ordinateur')+' · écran '+innerWidth+' px',t=encodeURIComponent(text)
  popup('Donner mon avis','<p>Un message prérempli s’ouvre. Complétez-le, puis envoyez-le vous-même.</p><div class="feedbackLinks"><a class="wide" target="_blank" rel="noopener" href="https://wa.me/33668139751?text='+t+'">Par WhatsApp</a><a class="wide" href="mailto:contact@mrdigitalsolutions.fr?subject='+encodeURIComponent('Avis sur Carnetéo')+'&body='+t+'">Par e-mail</a></div><small>Vous pouvez joindre une capture d’écran. Masquez les informations de vos clients.</small>')
 }
-function privacy(){
- popup('Confidentialité','<div class="privacyText"><p><b>Ce qui est enregistré</b><br>Votre e-mail, les informations de votre entreprise et ce que vous saisissez : clients, chantiers, photos, mémos, devis et factures.</p><p><b>À quoi ça sert</b><br>Uniquement à faire fonctionner Carnetéo et à synchroniser vos appareils. Pas de publicité, pas de mesure d’audience, pas de revente.</p><p><b>Où</b><br>Les données sont enregistrées chez Cloudflare, dans l’Union européenne. La page de l’application est hébergée par GitHub, aux États-Unis, sans vos dossiers. Si vous demandez un code de connexion, il est envoyé depuis notre boîte e-mail, chez OVH. Une copie reste sur chaque appareil connecté.</p><p><b>Combien de temps</b><br>Tant que votre compte existe. Vous pouvez exporter vos données ou supprimer votre compte dans Paramètres. Des copies de secours techniques peuvent subsister jusqu’à 30 jours chez l’hébergeur.</p><p><b>Vos clients</b><br>Vous restez responsable des informations que vous saisissez sur eux. Pendant l’essai, limitez-vous au nécessaire.</p><p><b>Responsable et contact</b><br>MR Digital Solutions · <a href="mailto:contact@mrdigitalsolutions.fr">contact@mrdigitalsolutions.fr</a>. Vous pouvez demander l’accès, la correction ou l’effacement de vos données, et saisir la CNIL.</p></div>')
+function customerFields(c){
+ const pro=c.customerType==='pro'||(!c.customerType&&c.vatId)
+ return '<details class="details6" '+(pro||c.billingAddress?'open':'')+'><summary>Facturation et client professionnel</summary><label>Type de client<select name="customerType"><option value="private">Particulier</option><option value="pro" '+(pro?'selected':'')+'>Professionnel</option></select></label>'+
+ input('Adresse de facturation si différente','billingAddress',c.billingAddress||'','text','maxlength="200"')+
+ input('SIREN du client professionnel','buyerSiren',c.buyerSiren||'','text','inputmode="numeric" maxlength="11" pattern="([0-9] *){9}" title="9 chiffres"')+
+ input('N° de TVA du client professionnel','vatId',c.vatId||'','text','maxlength="40"')+'</details>'
 }
+function projectTerms(q,bill){
+ const kinds=['Prestations de services','Livraisons de biens','Biens et services']
+ return '<details class="details6"><summary>'+(bill?'Nature de l’opération et commande':'Dates, frais et conditions du devis')+'</summary><label>Nature de l’opération<select name="operation">'+kinds.map(t=>'<option '+(q?.operation===t?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+
+ input('N° de bon de commande éventuel','orderNumber',q?.orderNumber||'','text','maxlength="80"')+(bill?'':input('Début prévisionnel','startDate',q?.startDate||'','date')+input('Durée estimée','duration',q?.duration||'','text','maxlength="60" placeholder="Ex. 3 jours ouvrés"')+input('Coût du devis et déplacements','fees',q?.fees||'','text','maxlength="200" placeholder="Précisez les frais et incluez-les dans les lignes"')+input('Précisions sur les travaux et déchets','waste',q?.waste||'','text','maxlength="400"'))+'</details>'
+}
+function documentInfo(q){
+ return [q.operation,q.orderNumber?'Commande n° '+q.orderNumber:'',!q.invoice&&q.startDate?'Début prévu le '+plainDate(q.startDate):'',!q.invoice&&q.duration?'Durée estimée · '+q.duration:'',!q.invoice&&q.fees,!q.invoice&&q.waste].filter(Boolean).map(x=>'<small>'+e(x)+'</small>').join('')
+}
+function useTerms(){
+ popup('Conditions d’utilisation','<div class="privacyText"><p><b>Essai professionnel privé · version 1</b></p><p>Carnetéo est proposé par MR Digital Solutions, entrepreneur individuel, SIREN 834 059 453. Contactez-nous à contact@mrdigitalsolutions.fr.</p><p>Cette version sur invitation est gratuite, sans engagement ni renouvellement payant. Une offre payante nécessitera une souscription distincte.</p><p><b>Votre espace</b></p><p>Gardez votre clé personnelle et vos codes confidentiels. Utilisez des données fictives pendant les essais. N’importez que des contenus dont vous avez les droits. Vous conservez vos contenus et autorisez leur traitement pour assurer le service.</p><p><b>Documents de test</b></p><p>Vérifiez les tarifs, mesures, taxes, mentions et destinataires. Gardez votre outil habituel pour les documents définitifs. Carnetéo ne transmet aucune facture à une plateforme agréée. Les e-mails préparés restent à envoyer depuis votre messagerie.</p><p><b>Disponibilité et fin de l’essai</b></p><p>Des interruptions et changements sont possibles. Synchronisez vos appareils, exportez vos données et conservez vos PDF séparément. Vous pouvez quitter l’essai en supprimant votre compte dans Paramètres. Contactez-nous en cas de difficulté.</p></div>')
+}
+function privacy(){
+ popup('Confidentialité','<div class="privacyText"><p><b>MR Digital Solutions · Carnetéo</b></p><p>Nous utilisons votre e-mail, votre entreprise et votre métier pour créer le compte et fournir le service demandé. Ces informations sont nécessaires à l’inscription. Les sessions, codes temporaires et limitations de tentatives servent à protéger les accès, sur la base de notre intérêt légitime à sécuriser le service.</p><p><b>Dossiers de chantier</b></p><p>Les contacts, adresses, documents, photos, notes et mouvements sont traités pour votre entreprise, qui décide des informations saisies. Pendant l’essai, utilisez uniquement des données fictives. Aucun ciblage publicitaire ni revente.</p><p><b>Prestataires</b></p><p>GitHub Pages sert la page publique et reçoit les données techniques de connexion. Cloudflare traite les demandes, génère les PDF et conserve les dossiers dans une base configurée dans l’Union européenne. OVH assure les codes par e-mail. Les traitements techniques peuvent impliquer des prestataires hors UE. Le partage d’un PDF utilise la messagerie choisie par l’utilisateur.</p><p><b>Conservation</b></p><p>Les dossiers sont conservés pendant la vie du compte. Les codes expirent après dix minutes. Une copie hors ligne reste dans votre navigateur. Synchronisez avant de vous déconnecter sur chaque appareil ou de supprimer le compte. Des sauvegardes techniques peuvent subsister jusqu’à 30 jours. Les fichiers téléchargés restent sous votre contrôle.</p><p><b>Vos droits</b></p><p>Pour exercer vos droits d’accès, correction, effacement, limitation, opposition et portabilité selon votre situation, écrivez à <a href="mailto:contact@mrdigitalsolutions.fr">contact@mrdigitalsolutions.fr</a>. Vous pouvez également saisir la <a href="https://www.cnil.fr/fr/plaintes" target="_blank" rel="noopener">CNIL</a>.</p></div>')
+}
+async function subscription(session){
+ popup('Abonnement','<p>Vérification de l’offre…</p>')
+ const r=await post('/billing',{session}).catch(()=>null)
+ if(!dialog.open||!dialog.textContent.includes('Vérification de l’offre'))return
+ const b=r?.ok?await r.json():{}
+ const text={free:'Essai privé gratuit. Aucune carte demandée et aucun prélèvement automatique.',test:'Simulation Stripe uniquement. Aucun paiement réel. Une référence technique sera transmise à Stripe.', 'test-confirmed':'Souscription de test confirmée par Stripe. Aucun paiement réel.',unverified:'Impossible de confirmer cette simulation. Votre essai reste gratuit.'}
+ dialog.querySelector('p').textContent=text[b.mode]||'Offre indisponible. Réessayez en ligne.'
+ if(b.mode==='test'&&b.url?.startsWith('https://buy.stripe.com/test_')){
+  const link=document.createElement('a');link.textContent='Tester Stripe';link.href=b.url;link.rel='noreferrer';link.className='link';dialog.append(link)
+ }
+}
+async function revokeOthers(){
+ if(!confirm('Déconnecter les autres appareils et annuler les codes en attente ? Les copies hors ligne ne sont pas effacées à distance.'))return
+ const r=await post('/revoke',{}).catch(()=>null)
+ alert(r?.ok?'Les autres sessions ont été fermées.':'Connexion nécessaire. Réessayez.')
+}
+
+// Export technique UBL 2.1 limité aux factures B2B françaises simples.
+function xmlChecks(q){
+ const p=q.issuer||{},errors=[]
+ if(!q.invoice||q.draft||q.kind==='avoir'||!['directe','totale'].includes(q.kind)||q.retention||q.reverse)errors.push('Seules les factures directes ou totales validées, sans retenue ni autoliquidation, sont prises en charge.')
+ if(q.customerType!=='pro'||!/^\d{9}$/.test(q.buyerSiren||''))errors.push('Le client professionnel français et son SIREN doivent être renseignés avant validation.')
+ if(!p.address||!p.name||!/^\d{14}$/.test(p.siret||'')||!q.client||!q.address)errors.push('Identité ou adresse manquante sur la facture.')
+ if(!q.operation)errors.push('Nature de l’opération absente.')
+ if(!p.vatNumber||!q.taxes?.length||q.taxes.some(t=>t.rate<=0))errors.push('Cet export nécessite un n° de TVA fournisseur et des taux positifs.')
+ if(!q.lines?.length||q.lines.some(l=>quantity(l)<=0||l.rate<=0)||sum(q.lines.map(cents))!==q.ht)errors.push('Lignes incompatibles avec cet export.')
+ return errors
+}
+function ublInvoice(q){
+ if(xmlChecks(q).length)throw Error('Document hors périmètre')
+ const xml=x=>e(String(x).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,''))
+ const n=v=>(v/100).toFixed(2)
+ const amt=(k,v)=>'<cbc:'+k+' currencyID="EUR">'+n(v)+'</cbc:'+k+'>'
+ const iso=s=>s.split('/').reverse().join('-')
+ const tax='<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme>'
+ const category=r=>'<cbc:ID>S</cbc:ID><cbc:Percent>'+Number(r)+'</cbc:Percent>'+tax
+ const address=s=>'<cbc:StreetName>'+xml(s)+'</cbc:StreetName><cac:Country><cbc:IdentificationCode>FR</cbc:IdentificationCode></cac:Country>'
+ const party=(k,name,addr,siren,vat)=>'<cac:Accounting'+k+'Party><cac:Party><cac:PostalAddress>'+address(addr)+'</cac:PostalAddress>'+(vat?'<cac:PartyTaxScheme><cbc:CompanyID>'+xml(vat.replace(/\s/g,''))+'</cbc:CompanyID>'+tax+'</cac:PartyTaxScheme>':'')+'<cac:PartyLegalEntity><cbc:RegistrationName>'+xml(name)+'</cbc:RegistrationName><cbc:CompanyID schemeID="0002">'+siren+'</cbc:CompanyID></cac:PartyLegalEntity></cac:Party></cac:Accounting'+k+'Party>'
+ const p=q.issuer,units={'m²':'MTK','ml':'MTR','m³':'MTQ','h':'HUR','unité':'C62','forfait':'C62'}
+ return '<?xml version="1.0" encoding="UTF-8"?>\n<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">'+
+ '<cbc:UBLVersionID>2.1</cbc:UBLVersionID><cbc:ID>'+xml(q.id)+'</cbc:ID><cbc:IssueDate>'+iso(q.date)+'</cbc:IssueDate><cbc:DueDate>'+xml(q.due)+'</cbc:DueDate><cbc:InvoiceTypeCode>380</cbc:InvoiceTypeCode><cbc:Note>'+xml(q.operation)+'</cbc:Note><cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>'+
+ (q.orderNumber?'<cac:OrderReference><cbc:ID>'+xml(q.orderNumber)+'</cbc:ID></cac:OrderReference>':'')+
+ party('Supplier',p.name,p.address,p.siret.slice(0,9),p.vatNumber)+party('Customer',q.client,q.billingAddress||q.address,q.buyerSiren,q.clientVat)+
+ '<cac:Delivery>'+(q.done?'<cbc:ActualDeliveryDate>'+xml(q.done)+'</cbc:ActualDeliveryDate>':'')+'<cac:DeliveryLocation><cac:Address>'+address(q.address)+'</cac:Address></cac:DeliveryLocation></cac:Delivery>'+
+ (p.terms?'<cac:PaymentTerms><cbc:Note>'+xml(p.terms)+'</cbc:Note></cac:PaymentTerms>':'')+
+ '<cac:TaxTotal>'+amt('TaxAmount',q.tax)+q.taxes.map(t=>'<cac:TaxSubtotal>'+amt('TaxableAmount',t.base)+amt('TaxAmount',t.value)+'<cac:TaxCategory>'+category(t.rate)+'</cac:TaxCategory></cac:TaxSubtotal>').join('')+'</cac:TaxTotal>'+
+ '<cac:LegalMonetaryTotal>'+amt('LineExtensionAmount',q.ht)+amt('TaxExclusiveAmount',q.ht)+amt('TaxInclusiveAmount',q.total)+amt('PayableAmount',q.total)+'</cac:LegalMonetaryTotal>'+
+ q.lines.map((l,i)=>'<cac:InvoiceLine><cbc:ID>'+(i+1)+'</cbc:ID><cbc:InvoicedQuantity unitCode="'+(units[l.unit||'m²']||'C62')+'">'+Number(quantity(l)).toFixed(4)+'</cbc:InvoicedQuantity>'+amt('LineExtensionAmount',cents(l))+'<cac:Item><cbc:Name>'+xml(l.name)+'</cbc:Name><cac:ClassifiedTaxCategory>'+category(l.vat)+'</cac:ClassifiedTaxCategory></cac:Item><cac:Price>'+amt('PriceAmount',Math.round(l.rate*100))+'</cac:Price></cac:InvoiceLine>').join('')+'</Invoice>'
+}
+function exportPanel(i,k){
+ const q=jobs[i].docs[k],issues=xmlChecks(q)
+ popup('Facturation électronique','<p>Export de test UBL 2.1 · France</p><p>Ce fichier technique ne remplace pas une transmission via une plateforme agréée. Aucun envoi ni déclaration automatique.</p>'+(issues.length?'<h2>Export indisponible</h2>'+issues.map(x=>'<p>'+e(x)+'</p>').join(''):'<button class="wide" id="ublFile">Télécharger le XML de test</button>')+'<a class="link" target="_blank" rel="noopener" href="https://www.impots.gouv.fr/je-consulte-la-liste-des-plateformes-agreees">Consulter les plateformes agréées</a>')
+ if(!issues.length)$('#ublFile').onclick=()=>{
+  const a=document.createElement('a');a.download='TEST-'+q.id+'.xml';a.href=URL.createObjectURL(new Blob([ublInvoice(q)],{type:'application/xml'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+ }
+}
+
 async function newKey(){
- if(!confirm('Créer une nouvelle clé ? L’ancienne ne fonctionnera plus.'))return
+ if(!confirm('Remplacer la clé et fermer les autres sessions ? L’ancienne clé et les codes en attente seront annulés.'))return
  const r=await post('/newkey',{}).catch(()=>null)
  if(!r?.ok)return alert('Création impossible. Vérifiez la connexion.')
  const {secret}=await r.json()
@@ -388,9 +464,9 @@ function settings(){
  <small>PNG ou JPEG · 400 Ko maximum · Proportions conservées</small>
  <p id="fileStatus" role="status"></p></section>
  <h2>Compte</h2><section class="orgBlock"><b>${e(state.name)}</b><small>${e(state.email)}</small>
- ${state.demo?'<p>Démonstration : utilisez des informations fictives.</p>':[['prices()','Bibliothèque de prix'],['linkDevice()','Connecter un autre appareil'],['newKey()','Créer une nouvelle clé'],['backup()','Exporter mes données'],['deleteAccount()','Supprimer mon compte']].map(([f,t])=>'<button type="button" class="link" onclick="'+f+'">'+t+'</button>').join('')}
+ ${state.demo?'<p>Démonstration : utilisez des informations fictives.</p>':[['prices()','Bibliothèque de prix'],['linkDevice()','Connecter un autre appareil'],['subscription()','Abonnement'],['revokeOthers()','Déconnecter les autres appareils'],['newKey()','Créer une nouvelle clé'],['backup()','Exporter mes données'],['deleteAccount()','Supprimer mon compte']].map(([f,t])=>'<button type="button" class="link" onclick="'+f+'">'+t+'</button>').join('')}
  </section><h2>Aide et avis</h2><section class="orgBlock aboutBlock"><p>Vous testez la version d’essai. Dites-nous ce qui manque, ce qui bloque et ce qui vous fait gagner du temps.</p>
- <button type="button" class="link" onclick="feedback()">Donner mon avis</button><button type="button" class="link" onclick="privacy()">Confidentialité</button>
+ <button type="button" class="link" onclick="useTerms()">Conditions d’utilisation</button><button type="button" class="link" onclick="feedback()">Donner mon avis</button><button type="button" class="link" onclick="privacy()">Confidentialité</button>
  <a class="link" href="https://mrdigitalsolutions.fr/mentions-legales/" target="_blank" rel="noopener">Mentions légales</a>
  <small>Carnetéo est une application <a href="https://mrdigitalsolutions.fr/" target="_blank" rel="noopener">MR Digital Solutions</a> · Version d’essai</small>
  </section></div><div>
@@ -533,23 +609,61 @@ function jobForm(i=-1,clientIndex=-1,thenAction=-1){
  const j=jobs[i]||{},c=jobs[clientIndex]||j
  const entry=(k,t,v,req=true)=>input(t,k,v||'','text','maxlength="110" '+(req?'required':''))
  formBox(i<0?'Nouveau chantier':'Modifier le chantier',entry('title','Chantier',j.title)+entry('client','Client',c.client)+entry('address','Adresse du chantier',j.address)+
- '<div class="pair">'+entry('phone','Téléphone',c.phone,false)+input('E-mail','email',c.email,'email','maxlength="120"')+'</div>'+entry('source','Origine du contact',c.source,false)+entry('vatId','N° de TVA du client (professionnel)',c.vatId,false)+input('Avancement (%)','percent',j.percent||0,'number','required min="0" max="100"'),i<0?'Créer le chantier':'Enregistrer',v=>{
+ '<div class="pair">'+entry('phone','Téléphone',c.phone,false)+input('E-mail','email',c.email,'email','maxlength="120"')+'</div>'+entry('source','Origine du contact',c.source,false)+customerFields(c)+input('Avancement (%)','percent',j.percent||0,'number','required min="0" max="100"'),i<0?'Créer le chantier':'Enregistrer',v=>{
  if(['client','title','address'].some(k=>!v[k].trim()))return alert('Indiquez un chantier, un client et une adresse.')
- v.percent=Number(v.percent)
+ v.percent=Number(v.percent);v.buyerSiren=(v.buyerSiren||'').replace(/\s/g,'');if(v.customerType!=='pro'){v.vatId='';v.buyerSiren=''}
  const uid=i<0?crypto.randomUUID():j.uid
  save(()=>{if(i<0)jobs.push({...v,uid,clientId:c.clientId||crypto.randomUUID(),notes:[],photos:[],dims:[],docs:[]});else Object.assign(j,v)},()=>{const target=jobs.findIndex(x=>x.uid===uid);if(thenAction<0)return openJob(target);select(target);if(thenAction<3)sheet();action(thenAction)})
  })
 }
-function clients(){linkTo('clients');
-
- const groups=new Map()
- jobs.forEach((j,i)=>{let k=j.clientId||String(i);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(i)})
- render(back('Chantiers','allJobs()')+title('Clients',groups.size+' fiches liées aux chantiers',btn(icons[0]+'Créer un chantier','newJob()'))+'<input type="search" placeholder="Rechercher un client…" id="search"><div class="clientgrid">'+Array.from(groups.values()).map(ids=>{
- const i=ids[0],j=jobs[i]
- return '<section class="edit"><b>'+e(j.client)+'</b><p>'+e([j.phone,j.email,j.source].filter(Boolean).join(' · '))+'</p>'+ids.map(k=>row(e(jobs[k].title),e(jobs[k].address),'openJob('+k+')')).join('')+btn('Coordonnées','contact('+i+')','link')+btn('+ Autre chantier','jobForm(-1,'+i+')','link')+'</section>'
- }).join('')+'</div>')
- $('#search').oninput=ev=>document.querySelectorAll('.clientgrid section').forEach(el=>el.hidden=!el.textContent.toLowerCase().includes(ev.target.value.toLowerCase()))
+let directory6={q:'',order:'az',size:10,page:1,open:null}
+function clients(){
+ linkTo('clients')
+ const groups=new Map(),d=directory6
+ const fold=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[\s.()+-]/g,'')
+ jobs.forEach((j,i)=>{
+  const key=j.clientId||j.uid||'job-'+i
+  if(!groups.has(key))groups.set(key,{key,index:i,ids:[],client:j.client||'',content:[]})
+  const g=groups.get(key)
+  g.ids.push(i);g.content.push(...[j.client,j.phone,j.email,j.title,j.address,j.source,j.billingAddress].map(fold))
+ })
+ const all=[...groups.values()]
+ render(title('Clients',all.length+' client'+(all.length===1?'':'s')+' · '+jobs.length+' chantier'+(jobs.length===1?'':'s'),btn(icons[0]+'Créer un chantier','newJob()'))+
+ '<div class="dirTools"><input id="search" aria-label="Rechercher dans tous les clients" type="search" placeholder="Nom, téléphone, e-mail, chantier ou ville…" value="'+e(d.q)+'"><select id="dirOrder" aria-label="Trier les clients"><option value="az">Nom A – Z</option><option value="za">Nom Z – A</option><option value="count">Plus de chantiers</option></select><select id="dirLimit" aria-label="Clients par page">'+[10,25,50].map(n=>'<option value="'+n+'">'+n+' par page</option>').join('')+'</select></div><section id="dirResults"></section><div id="dirPager"></div>',-1)
+ $('#dirLimit').value=String(d.size);$('#dirOrder').value=d.order
+ function show(){
+  const q=fold(d.q)
+  const sorted=all.filter(g=>!q||g.content.some(x=>x.includes(q))).sort((a,b)=>(d.order==='count'?b.ids.length-a.ids.length:0)||(d.order==='za'?-1:1)*a.client.localeCompare(b.client,'fr',{sensitivity:'base',numeric:true}))
+  const total=sorted.length,pages=Math.ceil(total/d.size)
+  d.page=Math.max(1,Math.min(pages,d.page))
+  const from=(d.page-1)*d.size,current=sorted.slice(from,from+d.size)
+  const contents=current.map(({index:i,key,ids,client})=>{
+   const j=jobs[i],expanded=d.open===key
+   const initials=client.trim().split(/\s+/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase()
+   const phone=String(j.phone||'').replace(/[^\d+]/g,'')
+   const info=(phone?'<a href="tel:'+phone+'">'+e(j.phone)+'</a>':'')+(j.email?'<a href="mailto:'+encodeURIComponent(j.email).replace('%40','@')+'">'+e(j.email)+'</a>':'')
+   return '<div class="dirItem"><button class="dirRow" aria-expanded="'+expanded+'" data-id="'+i+'"><span class="dirPerson"><i>'+e(initials)+'</i><b>'+e(client)+'</b></span><span class="dirPhone">'+e(j.phone||j.email||'—')+'</span><span class="dirJob">'+e(j.title)+(ids.length>1?' · +'+(ids.length-1):'')+'</span><span class="dirCount">'+ids.length+'<span> chantier'+(ids.length===1?'':'s')+'</span></span><span class="dirArrow" aria-hidden="true">⌄</span></button>'+
+   (expanded?'<div class="dirDetail"><div class="dirActions">'+info+btn('Coordonnées','contact('+i+')','link')+btn(icons[0]+'Autre chantier','jobForm(-1,'+i+')','link')+'</div>'+ids.map(k=>'<button class="dirProject" onclick="openJob('+k+')"><span><b>'+e(jobs[k].title)+'</b><small>'+e(jobs[k].address)+'</small></span>'+badge(jobStatus(jobs[k]))+'</button>').join('')+'</div>':'')+'</div>'
+  }).join('')
+  $('#dirResults').innerHTML=total?'<div class="dirRow dirHeader"><span>Client</span><span>Contact</span><span>Chantier</span><span>Dossiers</span></div>'+contents:'<article>'+(all.length?'Aucun client trouvé. <button class="link" id="clearDir">Effacer la recherche</button>':'Créez un premier chantier pour ajouter un client.')+'</article>'
+  if($('#clearDir'))$('#clearDir').onclick=()=>{$('#search').value='';$('#search').oninput();$('#search').focus()}
+  $('#dirPager').innerHTML=total?'<span role="status">'+(from+1)+' – '+(from+current.length)+' sur '+total+'</span>'+(pages>1?'<button aria-label="Page précédente" '+(d.page===1?'disabled':'')+'>‹</button><b>'+d.page+' / '+pages+'</b><button aria-label="Page suivante" '+(d.page===pages?'disabled':'')+'>›</button>':''):''
+  $('#dirPager').querySelectorAll('button').forEach((el,k)=>el.onclick=()=>{d.page+=k?1:-1;d.open=null;show();window.scrollTo(0,0)})
+  $('#dirResults').querySelectorAll('[data-id]').forEach(el=>el.onclick=()=>{
+   const key=all.find(g=>g.index===+el.dataset.id).key
+   d.open=d.open===key?null:key;show()
+   const selected=$('#dirResults [data-id="'+el.dataset.id+'"]')
+   selected.focus({preventScroll:true})
+   if(d.open&&selected.getBoundingClientRect().top>innerHeight*.6)selected.scrollIntoView({block:'center'})
+  })
+ }
+ $('#search').oninput=$('#dirLimit').onchange=$('#dirOrder').onchange=()=>{
+  Object.assign(d,{q:$('#search').value,order:$('#dirOrder').value,size:Number($('#dirLimit').value),page:1,open:null});show()
+ }
+ show()
 }
+
+
 function contact(i){
  const c=jobs[i]
  formBox('Coordonnées',input('Client','client',c.client,'text','required')+input('Téléphone','phone',c.phone,'tel')+input('E-mail','email',c.email,'email')+input('Origine du contact','source',c.source),'Enregistrer',v=>save(()=>jobs.filter(j=>j===c||c.clientId&&j.clientId===c.clientId).forEach(j=>Object.assign(j,v)),clients))
@@ -998,7 +1112,11 @@ function settle(n,other){
  },()=>{statusBar();sheet()})
 }
 const jobStatus=j=>j.percent>=100?'Terminé':j.percent>0?'En cours':'À démarrer'
-const badge=t=>'<span class="badge '+(t==='En retard'?'urgent':['Accepté','Réglée','Terminé'].includes(t)?'good':'')+'">'+e(t)+'</span>'
+const badge=t=>{
+ const phase=t==='À démarrer'?'planned':t==='En cours'?'underway':t==='Terminé'?'finished':''
+ const tone=phase|| (t==='En retard'?'urgent':['Accepté','Réglée'].includes(t)?'good':'')
+ return '<span class="badge '+tone+'">'+(phase?'<i aria-hidden="true"></i>':'')+e(t)+'</span>'
+}
 function sheet(){
  linkTo('chantiers/'+(idx+1))
  const j=job,phone=(j.phone||'').replace(/[^+0-9]/g,'')
@@ -1061,7 +1179,7 @@ function quote(direct=false,k=-1,bill=false){
  lines=old?structuredClone(old.lines).map(d=>({...d,vat:d.vat??old.rate??vat})):bill?[]:job.dims.map(d=>({...d,rate:catalog()[0].rate,vat}))
  if(!lines.length)lines.push(make())
  render(back(old?(bill?'Facture ':'Devis ')+old.id:viaDocs?'Documents':'Fiche chantier',old?'manageDoc('+idx+','+k+')':viaDocs?"createPage('"+(bill?'facture':'devis')+"')":'sheet()')+title(old?'Modifier '+old.id:bill?'Nouvelle facture':'Nouveau devis',e(job.client+' · '+job.title))+
- '<form id="quote"><div class="grid"><div><section class="edit">'+(bill?'<b>Votre facture</b>'+input('Date de la prestation','done',old?.done||dateKey(),'date','required')+input('Échéance','due',old?.due||afterDays(30),'date','required'):'')+'<label>'+(bill?'Objet de la facture':'Prestation')+'<input required id="service" maxlength="160" value="'+e(old?.service||(!bill&&job.dims.length?catalog()[0].name:'Prestations'))+'"></label><label>Bibliothèque · prix indicatifs<select id="serviceChoice"><option value="">Choisir une prestation</option>'+options(library().map(x=>x.name+' · '+money(x.rate*100)+' / '+x.unit),-1)+'</select></label><label class="check"><input type="checkbox" name="reverse" '+(old?.reverse?'checked':'')+'> Sous-traitance · autoliquidation de la TVA</label><small>'+(bill?'Sélectionnez un tarif ou saisissez la désignation et le prix ci-dessous.':'Les prix au m² s’appliquent aux surfaces relevées. Les autres prestations ajoutent une ligne.')+'</small></section><div id="lineList"></div>'+btn(icons[0]+'Ajouter une ligne','event.preventDefault();appendLine()','link')+'</div><div><section class="summary" id="amount"></section>'+(bill?'<button class="wide" value="final">'+icons[10]+'Créer la facture</button><button class="link" value="draft">Garder en brouillon</button><small>« Créer la facture » lui donne son numéro définitif, puis vous téléchargez le PDF. Vérifiez la TVA de chaque ligne.</small>':'<button class="wide">'+icons[10]+'Enregistrer le devis</button><small>Vérifiez la TVA de chaque ligne.</small>')+'</div></div></form>',viaDocs||old?3:1)
+ '<form id="quote"><div class="grid"><div><section class="edit">'+(bill?'<b>Votre facture</b>'+input('Date de la prestation','done',old?.done||dateKey(),'date','required')+input('Échéance','due',old?.due||afterDays(30),'date','required'):'')+projectTerms(old,bill)+'<label>'+(bill?'Objet de la facture':'Prestation')+'<input required id="service" maxlength="160" value="'+e(old?.service||(!bill&&job.dims.length?catalog()[0].name:'Prestations'))+'"></label><label>Bibliothèque · prix indicatifs<select id="serviceChoice"><option value="">Choisir une prestation</option>'+options(library().map(x=>x.name+' · '+money(x.rate*100)+' / '+x.unit),-1)+'</select></label><label class="check"><input type="checkbox" name="reverse" '+(old?.reverse?'checked':'')+'> Sous-traitance · autoliquidation de la TVA</label><small>'+(bill?'Sélectionnez un tarif ou saisissez la désignation et le prix ci-dessous.':'Les prix au m² s’appliquent aux surfaces relevées. Les autres prestations ajoutent une ligne.')+'</small></section><div id="lineList"></div>'+btn(icons[0]+'Ajouter une ligne','event.preventDefault();appendLine()','link')+'</div><div><section class="summary" id="amount"></section>'+(bill?'<button class="wide" value="final">'+icons[10]+'Créer la facture</button><button class="link" value="draft">Garder en brouillon</button><small>« Créer la facture » lui donne son numéro définitif, puis vous téléchargez le PDF. Vérifiez la TVA de chaque ligne.</small>':'<button class="wide">'+icons[10]+'Enregistrer le devis</button><small>Vérifiez la TVA de chaque ligne.</small>')+'</div></div></form>',viaDocs||old?3:1)
  function draw(){
  $('#lineList').innerHTML=lines.map((l,i)=>`<section class="edit lineEditor" data-index="${i}"><div class="row"><b>Ligne ${i+1}</b>${btn(icons[11],'event.preventDefault();dropLine('+i+')','plain')}</div>
  <label>Désignation<input data-key="name" placeholder="Ex. : pose de carrelage" maxlength="260" required value="${e(l.name)}"></label>
@@ -1099,6 +1217,8 @@ function quote(direct=false,k=-1,bill=false){
  ev.preventDefault();if(!lines.length||lines.some(l=>!l.name.trim()||!(cents(l)>0)))return alert('Indiquez une désignation, une quantité et un prix pour chaque ligne.')
  const final=bill&&ev.submitter?.value!=='draft'
  const reverse=$('#quote [name=reverse]').checked,q={...old,uid:old?.uid||crypto.randomUUID(),reverse,client:job.client,address:job.address,...amounts(lines,reverse),lines:structuredClone(lines),service:$('#service').value,date:old?.date||plainDate(dateKey()),id:old?.id||(bill?draftNumber():nextNumber(false)),status:'Brouillon'}
+ for(const name of ['operation','orderNumber','startDate','duration','fees','waste'])q[name]=ev.target.elements[name]?.value.trim()||''
+ Object.assign(q,{buyerSiren:job.buyerSiren||'',billingAddress:job.billingAddress||'',customerType:job.customerType||'',clientVat:job.vatId||''})
  if(bill)Object.assign(q,{invoice:true,draft:true,kind:'directe',due:$('#quote [name=due]').value,done:$('#quote [name=done]').value})
  q.history=old?structuredClone(old.history||[{date:old.date,text:'Création'}]):[]
  record(q,old?'Modification · retour en brouillon':bill?'Création directe du brouillon':'Création du devis')
@@ -1110,6 +1230,7 @@ function manageDoc(i,k){
  select(i);linkTo((q.invoice?'factures/':'devis/')+q.id)
  const action=(text,fn)=>btn(text,fn,'link')
  let actions=btn(icons[6]+'Télécharger le PDF','downloadPDF('+id+')','wide')+(blocked?'<small>PDF disponible après la reconnexion.</small>':'')
+ if(q.invoice&&!q.draft&&q.kind!=='avoir')actions+=action('Facturation électronique','exportPanel('+id+')')
  if(!blocked&&!(q.invoice&&q.draft))actions+=action('Préparer un e-mail','composeDocument('+id+')')
  if(q.invoice&&q.draft){
  actions=btn(icons[10]+(q.kind==='avoir'?'Valider l’avoir':'Valider la facture'),'issueDoc('+id+')','wide')+((q.kind||'directe')==='directe'?action('Modifier','quote(true,'+k+',true)'):'')+action('Supprimer le brouillon','deleteDraft('+id+')')+actions+'<small>Dernière étape : validez pour obtenir le numéro définitif. Un brouillon ne compte pas dans les sommes à encaisser.</small>'
@@ -1149,8 +1270,8 @@ function legalNotes(q,by){
  const t=[]
  if(by.regime==='franchise'&&!q.tax)t.push('TVA non applicable, art. 293 B du CGI.')
  if(by.terms)t.push('Conditions de règlement : '+by.terms)
- if(q.invoice&&q.kind!=='avoir')t.push('Pas d’escompte pour paiement anticipé. En cas de retard : pénalités au taux de trois fois l’intérêt légal et, pour les clients professionnels, indemnité forfaitaire de recouvrement de 40 €.')
- if(by.mediator)t.push('Médiateur de la consommation : '+by.mediator)
+ if(q.invoice&&q.kind!=='avoir'&&(q.customerType==='pro'||!Object.hasOwn(q,'customerType')))t.push('Pas d’escompte pour paiement anticipé. En cas de retard : pénalités au taux de trois fois l’intérêt légal et, pour les clients professionnels, indemnité forfaitaire de recouvrement de 40 €.')
+ if(by.mediator&&q.customerType!=='pro')t.push('Médiateur de la consommation : '+by.mediator)
  return t.map(x=>'<small class="legalNote">'+e(x)+'</small>').join('')
 }
 function paper(j,q){
@@ -1158,8 +1279,8 @@ function paper(j,q){
  return `<div class="paper"><div class="row">${merchantLogo(by,by.name,by.demo)}<small>${q.invoice&&q.draft?'BROUILLON':''}</small></div>
  <hr><h1>${docName(q)} ${e(q.id)}</h1><p>${q.draft?'Brouillon du':q.invoice&&q.kind!=='avoir'?'Émise le':'Émis le'} ${e(q.date)} · ${q.kind==='avoir'?'Facture d’origine '+e(q.source):q.invoice?'Échéance '+plainDate(q.due)+(q.source?' · Devis '+e(q.source):' · Facture directe'):'Validité 60 jours'}${q.invoice&&q.done?' · Prestation du '+plainDate(q.done):''}</p>
  <div class="pair"><div><small>ENTREPRISE</small><h2>${e(by.name)}</h2>${e(by.trade)}<small>${e(by.email)}</small>${companyInfo(by)}</div>
- <div><small>CLIENT ET CHANTIER</small><h2>${e(q.client||j.client)}</h2>${e(q.address||j.address)}${q.clientVat?'<small>TVA '+e(q.clientVat)+'</small>':''}</div></div>
- <h2>${e(q.title||j.title)} · ${e(q.service)}</h2>
+ <div><small>CLIENT ET CHANTIER</small><h2>${e(q.client||j.client)}</h2>${e(q.address||j.address)}${q.billingAddress?'<small>Facturation · '+e(q.billingAddress)+'</small>':''}${q.buyerSiren?'<small>SIREN · '+e(q.buyerSiren)+'</small>':''}${q.clientVat?'<small>TVA '+e(q.clientVat)+'</small>':''}</div></div>
+ <h2>${e(q.title||j.title)} · ${e(q.service)}</h2>${documentInfo(q)}
  <table><thead><tr><th>Désignation</th><th>Qté</th><th>PU HT</th><th>TVA</th><th>Total HT</th></tr></thead><tbody>${q.lines.map(d=>`<tr><td>${e(d.name)}${d.qty==null?'<small>'+num(d.l)+' × '+num(d.w)+' m</small>':''}</td><td>${num(quantity(d))} ${e(d.unit||'m²')}</td><td>${money(Math.round(d.rate*100))}</td><td>${q.reverse?'—':num(Number(d.vat??q.rate??0))+' %'}</td><td>${money(cents(d))}</td></tr>`).join('')}</tbody></table>
  <footer>${totals(q)}</footer>${q.reverse?'<p>Autoliquidation de la TVA : taxe due par le preneur.</p>':''}
  ${!q.invoice&&/^data:image\/png;base64,[a-zA-Z0-9+\/=]+$/.test(q.sign)?'<div>Bon pour accord · '+e(q.agreed)+'<br><img width="160" src="'+q.sign+'"></div>':''}
@@ -1184,6 +1305,7 @@ function dispatch(){
  switch(page){
  case 'accueil':home();break
  case 'parametres':settings();break
+ case 'retour-stripe':history.replaceState(null,'','#/parametres');settings();subscription(id);break
  case 'clients':clients();break
  case 'chantiers':
  if(!id){allJobs();break}
