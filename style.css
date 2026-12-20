@@ -244,4 +244,8 @@ button.trial{border:0;min-height:30px;cursor:pointer;font-family:inherit}button.
 .planInfo{font-size:14px;line-height:1.55}
 #planForm label.agree,#formBox label.agree{display:flex;align-items:flex-start;gap:12px;margin:14px 0;cursor:pointer;font-weight:400;line-height:1.5;font-size:14px}.agree input{width:22px;height:22px;flex:none;margin:0;accent-color:#007569}.agree a{text-decoration:underline}
 .testPay{background:#fff0d6;color:#7a3e00;border-radius:12px;padding:10px 14px}
+main .priceTools{grid-template-columns:1fr 260px}.priceRow{display:flex;width:100%;align-items:center;justify-content:space-between;gap:14px;text-align:left;background:transparent;border:0;border-radius:0;border-bottom:1px solid var(--line);padding:13px 16px;min-height:52px;font-size:15px;line-height:1.4;color:inherit;cursor:pointer}.priceRow:last-child{border-bottom:0}.priceRow:hover{background:#f1faf9}.priceRow span{min-width:0;overflow-wrap:anywhere;font-weight:500}.priceRow small{display:block;color:#006e64;font-weight:700}.priceRow b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.priceGroup{padding:16px 16px 6px;font-weight:800;color:#006e64;font-size:13px}
+dialog:has(#pickList) #pickQuery{width:100%;font-size:16px}
+@media(max-width:800px){main .priceTools{grid-template-columns:1fr}.priceTools input{grid-column:auto}}
 @media(max-width:360px){.plans{grid-template-columns:1fr}}
