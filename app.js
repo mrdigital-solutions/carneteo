@@ -582,7 +582,7 @@ function settings(){
  linkTo('parametres')
  const d=state.details
  render(title('Paramètres',e(state.name+' · '+state.trade))+
- `<form id="settings"><div class="grid orgGrid"><div>
+ `<form id="settings"><h2 class="settingsGroup">Mon entreprise</h2><div class="grid orgGrid"><div>
  <h2>Logo de l’entreprise</h2>
  <section class="orgBlock">
  <div class="orgPreview"><div id="brandSample">${merchantLogo()}</div></div>
@@ -592,20 +592,14 @@ function settings(){
  <input id="logoFile" type="file" accept="image/png,image/jpeg" hidden>
  <small>PNG ou JPEG · 400 Ko maximum · Proportions conservées</small>
  <p id="fileStatus" role="status"></p></section>
- <h2>Compte</h2><section class="orgBlock"><b>${e(state.name)}</b><small>${e(state.email)}</small>
- ${state.demo?'<p>Démonstration : utilisez des informations fictives.</p>':[['prices()','Bibliothèque de prix'],['linkDevice()','Connecter un autre appareil'],['subscription()','Abonnement'],['revokeOthers()','Déconnecter les autres appareils'],['newKey()','Créer une nouvelle clé'],['backup()','Exporter mes données'],['deleteAccount()','Supprimer mon compte']].map(([f,t])=>'<button type="button" class="link" onclick="'+f+'">'+t+'</button>').join('')}
- </section><h2>Aide et avis</h2><section class="orgBlock aboutBlock"><p>Une question, un blocage ou une idée ? Écrivez-nous, nous lisons chaque message.</p>
- <button type="button" class="link" onclick="useTerms()">Conditions générales de vente</button><button type="button" class="link" onclick="feedback()">Donner mon avis</button><button type="button" class="link" onclick="privacy()">Confidentialité</button>
- <a class="link" href="#" onclick="legal();return false">Mentions légales</a>
- <small>Carnetéo est une application <a href="#" onclick="legal();return false">MR Digital Solutions</a></small>
- </section></div><div>
+</div><div>
  <h2>Informations des documents</h2><section class="orgBlock">
  ${[['Forme juridique et capital (ex. EI, SARL au capital de 5 000 €)','legal'],['Adresse professionnelle','address'],['SIRET','siret'],['Immatriculation (ex. RNE ou RCS Lyon)','register'],['N° de TVA intracommunautaire','vatNumber'],['Assurance décennale · assureur, référence, zone couverte','insurance'],['IBAN pour le règlement','iban'],['Conditions de règlement (ex. 30 % à la commande, solde à réception)','terms'],['Médiateur de la consommation (clients particuliers)','mediator']].map(([l,k])=>input(l,k,d[k],'text',k==='siret'?'pattern="([0-9] *){14}" maxlength="20" inputmode="numeric" title="14 chiffres"':'maxlength="200"')).join('')}
  <label>Régime de TVA<select name="regime"><option value="">Je facture la TVA</option><option value="franchise" ${d.regime==='franchise'?'selected':''}>Franchise de TVA (art. 293 B)</option></select></label>
  <label>TVA par défaut<select name="tax">${vatOptions(d.tax??20)}</select></label>
  <small>SIRET et adresse sont nécessaires pour valider une facture. Faites vérifier vos mentions par votre comptable. Ces réglages s’appliquent aux devis et aux prochaines factures. Une facture validée garde les informations du jour de sa validation.</small>
  </section></div></div>
- <div class="settingsFoot"><button class="wide" type="submit">${icons[10]}Enregistrer les paramètres</button><span role="status" id="saveStatus"></span></div></form>`,5)
+ <div class="settingsFoot"><button class="wide" type="submit">${icons[10]}Enregistrer les paramètres</button><span role="status" id="saveStatus"></span></div></form>${accountSections()}`,5)
  const form=$('#settings'),file=$('#logoFile'),ok=form.querySelector('button[type=submit]'),result=$('#saveStatus')
  let logo=d.logo||'',seq=0
  function previewLogo(src,message){
@@ -704,13 +698,13 @@ $('nav').insertAdjacentHTML('beforeend','<div tabindex="0" role="button" onclick
 function moreMenu(){
  const ic=d=>'<i class="moreIcon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+d+'</svg></i>'
  const links=[['Clients','Vos clients et leurs chantiers','clients()','<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>'],
-  ['Finances','Encaissements, dépenses et résultat','finance()','<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>'],
   ['Bibliothèque de prix','Vos prestations et vos prix','prices()','<path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r="1"/>'],
-  ['Abonnement','Votre formule et vos paiements','subscription()','<rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/>'],
+  ['Finances','Encaissements, dépenses et résultat','finance()','<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>'],
   ['Paramètres','Entreprise, documents et TVA','settings()','<path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/>'],
+  ['Abonnement','Votre formule et vos paiements','subscription()','<rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/>'],
   ['Mon compte','Connexion et appareils','account()','<circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/>'],
   ['Aide et mentions légales','Contact, conditions et confidentialité','helpCarneteo()','<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>']]
- popup('Plus','<div class="moreList">'+links.map(([name,sub,go,d])=>'<button class="moreItem" onclick="dialog.close();'+go+'">'+ic(d)+'<span><b>'+name+'</b><small>'+sub+'</small></span><svg class="moreGo" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button>').join('')+'</div>')
+ popup('Plus','<div class="moreList">'+links.map(([name,sub,go,d])=>'<button class="moreItem'+(name==='Paramètres'?' moreGap':'')+'" onclick="dialog.close();'+go+'">'+ic(d)+'<span><b>'+name+'</b><small>'+sub+'</small></span><svg class="moreGo" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button>').join('')+'</div>')
 }
 function filters5(tab){
  const defs=[['encaisser','À encaisser','Solde restant'],['retard','Dont en retard','Échéance dépassée'],['attente','Devis en attente','Envoyés aux clients']]
@@ -1495,5 +1489,15 @@ loadSpace().catch(err=>{main.textContent='Ouverture impossible · '+err.message}
 
 
 function helpCarneteo(){popup('Aide et mentions légales','<p>Une question, un souci ? Écrivez-nous, nous répondons sous 48 heures ouvrées.</p><p><a href="mailto:contact@mrdigitalsolutions.fr">contact@mrdigitalsolutions.fr</a></p>'+btn('Conditions générales de vente','useTerms()','link moreLink')+btn('Confidentialité','privacy()','link moreLink')+btn('Mentions légales','legal()','link moreLink'))}
+
+function accountSections(){
+ if(state.demo)return ''
+ const l=(f,t,c='')=>'<button type="button" class="link '+c+'" onclick="'+f+'">'+t+'</button>'
+ return '<div class="grid orgGrid settingsMore"><div><h2>Abonnement</h2><section class="orgBlock"><p>Votre formule et vos paiements.</p>'+l('subscription()','Voir mon abonnement')+'</section>'+
+  '<h2>Appareils et sécurité</h2><section class="orgBlock"><b>'+e(state.name)+'</b><small>'+e(state.email)+'</small>'+l('linkDevice()','Connecter un autre appareil')+l('revokeOthers()','Déconnecter les autres appareils')+l('newKey()','Créer une nouvelle clé')+'</section></div>'+
+  '<div><h2>Mes données</h2><section class="orgBlock"><p>Vos chantiers, devis et factures vous appartiennent.</p>'+l('backup()','Exporter mes données')+l('deleteAccount()','Supprimer mon compte','dangerLink')+'</section>'+
+  '<h2>Aide</h2><section class="orgBlock aboutBlock"><p>Une question, un blocage ou une idée ? Écrivez-nous à <a href="mailto:contact@mrdigitalsolutions.fr">contact@mrdigitalsolutions.fr</a>, nous lisons chaque message.</p>'+l('feedback()','Donner mon avis')+l('useTerms()','Conditions générales de vente')+l('privacy()','Confidentialité')+l('legal()','Mentions légales')+
+  '<small>Carnetéo est une application <a href="#" onclick="legal();return false">MR Digital Solutions</a></small></section></div></div>'
+}
 
 function legal(){popup('Mentions légales','<div class="privacyText"><p><b>Éditeur</b><br>Carnetéo est éditée par MR Digital Solutions, entrepreneur individuel (EI), SIREN 834 059 453.<br>Contact : <a href="mailto:contact@mrdigitalsolutions.fr">contact@mrdigitalsolutions.fr</a></p><p><b>Directeur de la publication</b><br>Le responsable de MR Digital Solutions.</p><p><b>Hébergement</b><br>Pages de l’application : GitHub, Inc., 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, États-Unis.<br>Serveur et données : Cloudflare, Inc., 101 Townsend Street, San Francisco, CA 94107, États-Unis. Les données des comptes sont stockées dans l’Union européenne.</p><p><b>Propriété</b><br>L’application, son nom, son logo et ses textes appartiennent à MR Digital Solutions. Les polices et icônes sont utilisées sous leurs licences libres. Les devis, factures, photos et notes restent la propriété de chaque utilisateur.</p><p><b>Données personnelles</b><br>Voir la page Confidentialité.</p></div>'+btn('Confidentialité','privacy()','link')+btn('Conditions générales de vente','useTerms()','link'))}
