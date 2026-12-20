@@ -50,8 +50,7 @@ function createPage(type){
 function docHeading(tab){
  const all=entries(),bills=all.filter(x=>x.q.invoice)
  const tabs=[['tous','Tous',all.length],['devis','Devis',all.length-bills.length],['factures','Factures',bills.length]]
- if(tab==='avoirs')tabs.splice(1,1)
- if(tab==='avoirs')tabs.push(['avoirs','Avoirs',all.filter(x=>x.q.kind==='avoir').length])
+ tabs.push(['avoirs','Avoirs',all.filter(x=>x.q.kind==='avoir').length])
  return '<div class="docTabs" aria-label="Type de document">'+tabs.map(([slug,name,n])=>'<button '+(tab===slug?'aria-current="page"':'')+' onclick="docs(\''+slug+'\')">'+name+' <span>'+n+'</span></button>').join('')+'</div>'+
  filters5(tab)
 }
@@ -480,7 +479,7 @@ async function subscription(session,choose=false){
  const intro=a.state==='offered'?'Votre accès est offert. Aucun paiement n’est nécessaire.':a.state==='trial'?'Votre essai gratuit se termine le '+dateOf(a.until)+'. Sans abonnement, rien n’est prélevé et votre espace passe en consultation seule.':a.was?'Votre abonnement est terminé. Vos données sont conservées.':'Votre essai gratuit est terminé. Vos données sont conservées.'
  if(a.state==='offered'&&!choose)return popup('Abonnement','<p>'+intro+'</p>'+btn('Voir les formules','subscription(null,true)','link'))
  const kept=a.state==='trial'&&a.until>Date.now()+49*36e5
- popup('Choisir votre formule',test+'<p>'+intro+'</p><form id="planForm"><div class="plans"><label><input type="radio" name="plan" value="an" checked><span><b>19,90 €</b> par mois<em>Engagement 1 an<br>238,80 € payés en une fois</em><small>Économisez 60 € par an</small></span></label><label><input type="radio" name="plan" value="mois"><span><b>24,90 €</b> par mois<em>Sans engagement<br>Payé chaque mois</em><small>Arrêt à tout moment</small></span></label></div><p class="planInfo">'+(kept?'Vos jours d’essai sont conservés : premier prélèvement le '+dateOf(a.until)+'.':'Le premier paiement est prélevé aujourd’hui.')+' <span id="planTerms"></span> TVA non applicable, art. 293 B du CGI.</p><label class="agree"><input type="checkbox" name="terms" required><span>J’agis pour mon activité professionnelle et j’accepte les <a href="/cgv.html" target="_blank" rel="noopener">conditions générales de vente</a>.</span></label><button class="wide" '+(a.mode==='off'?'disabled':'')+'>Continuer vers le paiement</button><div role="alert">'+(a.mode==='off'?'Le paiement n’est pas encore ouvert.':'')+'</div></form>')
+ popup('Choisir votre formule',test+'<p>'+intro+'</p><form id="planForm"><div class="plans"><label><input type="radio" name="plan" value="an" checked><span><b>19,90 €</b><i>par mois</i><em>Engagement 1 an<br>238,80 € payés en une fois</em><small>Économisez 60 € par an</small></span></label><label><input type="radio" name="plan" value="mois"><span><b>24,90 €</b><i>par mois</i><em>Sans engagement<br>Payé chaque mois</em><small>Arrêt à tout moment</small></span></label></div><p class="planInfo">'+(kept?'Vos jours d’essai sont conservés : premier prélèvement le '+dateOf(a.until)+'.':'Le premier paiement est prélevé aujourd’hui.')+' <span id="planTerms"></span> TVA non applicable, art. 293 B du CGI.</p><label class="agree"><input type="checkbox" name="terms" required><span>J’agis pour mon activité professionnelle et j’accepte les <a href="/cgv.html" target="_blank" rel="noopener">conditions générales de vente</a>.</span></label><button class="wide" '+(a.mode==='off'?'disabled':'')+'>Continuer vers le paiement</button><div role="alert">'+(a.mode==='off'?'Le paiement n’est pas encore ouvert.':'')+'</div></form>')
  const explain=()=>{$('#planTerms').textContent=$('#planForm').elements.plan.value==='an'?'Vous payez 238,80 € pour 12 mois. Renouvellement automatique chaque année, sauf résiliation avant la date anniversaire.':'Vous payez 24,90 € chaque mois. Renouvellement automatique, résiliable à tout moment.'}
  $('#planForm').onchange=explain;explain()
  $('#planForm').onsubmit=async ev=>{
@@ -703,8 +702,15 @@ $('nav').insertAdjacentHTML('beforeend','<div tabindex="0" role="button" onclick
 
 
 function moreMenu(){
- const links=[['Clients','clients()'],['Finances','finance()'],['Avoirs',"docs('avoirs')"],['Bibliothèque de prix','prices()'],['Paramètres','settings()'],['Mon compte','account()']]
- popup('Plus',links.map(([name,go])=>btn(name,'dialog.close();'+go,'link moreLink')).join(''))
+ const ic=d=>'<i class="moreIcon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+d+'</svg></i>'
+ const links=[['Clients','Vos clients et leurs chantiers','clients()','<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>'],
+  ['Finances','Encaissements, dépenses et résultat','finance()','<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>'],
+  ['Bibliothèque de prix','Vos prestations et vos prix','prices()','<path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r="1"/>'],
+  ['Abonnement','Votre formule et vos paiements','subscription()','<rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/>'],
+  ['Paramètres','Entreprise, documents et TVA','settings()','<path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/>'],
+  ['Mon compte','Connexion et appareils','account()','<circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/>'],
+  ['Aide et mentions légales','Contact, conditions et confidentialité','helpCarneteo()','<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>']]
+ popup('Plus','<div class="moreList">'+links.map(([name,sub,go,d])=>'<button class="moreItem" onclick="dialog.close();'+go+'">'+ic(d)+'<span><b>'+name+'</b><small>'+sub+'</small></span><svg class="moreGo" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button>').join('')+'</div>')
 }
 function filters5(tab){
  const defs=[['encaisser','À encaisser','Solde restant'],['retard','Dont en retard','Échéance dépassée'],['attente','Devis en attente','Envoyés aux clients']]
@@ -726,7 +732,7 @@ function matches5(tab,{j,q}){
 }
 $('nav').insertAdjacentHTML('beforeend','<button class="more5" onclick="moreMenu()"><svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><circle cx="3" cy="10" r="1.8"/><circle cx="10" cy="10" r="1.8"/><circle cx="17" cy="10" r="1.8"/></svg>Plus</button>')
 $('nav').insertAdjacentHTML('beforeend','<button class="publisher8" onclick="aboutCarneteo()">Une application de <b>MR Digital Solutions</b></button>')
-const side5=[['Clients','clients()','clients'],['Devis',"docs('devis')",'documents/devis'],['Factures',"docs('factures')",'documents/factures'],['Avoirs',"docs('avoirs')",'documents/avoirs'],['Bibliothèque de prix','prices()','prix'],['Mon compte','account()','compte']]
+const side5=[['Clients','clients()','clients'],['Devis',"docs('devis')",'documents/devis'],['Factures',"docs('factures')",'documents/factures'],['Avoirs',"docs('avoirs')",'documents/avoirs'],['Bibliothèque de prix','prices()','prix'],['Abonnement','subscription()','abonnement'],['Mon compte','account()','compte'],['Aide','helpCarneteo()','aide']]
 side5.forEach(([label,go,path],i)=>$('nav').insertAdjacentHTML('beforeend','<button class="side5 side'+i+'" data-path="'+path+'" onclick="'+go+'">'+label+'</button>'))
 
 
@@ -1487,5 +1493,7 @@ async function setupSW(){
 setupSW()
 loadSpace().catch(err=>{main.textContent='Ouverture impossible · '+err.message})
 
+
+function helpCarneteo(){popup('Aide et mentions légales','<p>Une question, un souci ? Écrivez-nous, nous répondons sous 48 heures ouvrées.</p><p><a href="mailto:contact@mrdigitalsolutions.fr">contact@mrdigitalsolutions.fr</a></p>'+btn('Conditions générales de vente','useTerms()','link moreLink')+btn('Confidentialité','privacy()','link moreLink')+btn('Mentions légales','legal()','link moreLink'))}
 
 function legal(){popup('Mentions légales','<div class="privacyText"><p><b>Éditeur</b><br>Carnetéo est éditée par MR Digital Solutions, entrepreneur individuel (EI), SIREN 834 059 453.<br>Contact : <a href="mailto:contact@mrdigitalsolutions.fr">contact@mrdigitalsolutions.fr</a></p><p><b>Directeur de la publication</b><br>Le responsable de MR Digital Solutions.</p><p><b>Hébergement</b><br>Pages de l’application : GitHub, Inc., 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, États-Unis.<br>Serveur et données : Cloudflare, Inc., 101 Townsend Street, San Francisco, CA 94107, États-Unis. Les données des comptes sont stockées dans l’Union européenne.</p><p><b>Propriété</b><br>L’application, son nom, son logo et ses textes appartiennent à MR Digital Solutions. Les polices et icônes sont utilisées sous leurs licences libres. Les devis, factures, photos et notes restent la propriété de chaque utilisateur.</p><p><b>Données personnelles</b><br>Voir la page Confidentialité.</p></div>'+btn('Confidentialité','privacy()','link')+btn('Conditions générales de vente','useTerms()','link'))}
