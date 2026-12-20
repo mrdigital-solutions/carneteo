@@ -28,6 +28,10 @@ const taxesOf=q=>q.taxes||[{rate:Number(q.rate||0),base:q.ht,value:q.tax}]
 // ---------- Facturation ----------
 const issued=q=>Boolean(q.invoice&&!q.draft)
 const KINDS={directe:'Facture',totale:'Facture',acompte:'Facture d’acompte',situation:'Facture de situation',solde:'Facture de solde',avoir:'Avoir'}
+// Un encaissement enregistré ne se modifie pas et ne s'efface pas : on ajoute son annulation.
+const receipt=v=>Boolean(v&&(v.val>0||v.invoice||v.refund||v.cancels))
+const cancelOf=(v,date)=>({uid:v.uid+':annul',cancels:v.uid,val:-v.val,date,text:'Annulation · '+v.text,...(v.invoice?{invoice:v.invoice}:{}),...(v.refund?{refund:true}:{})})
+const canCancel=(list,v)=>receipt(v)&&!v.cancels&&!list.some(x=>x.cancels===v.uid)
 const credits=(j,q)=>j.docs.filter(d=>issued(d)&&d.kind==='avoir'&&d.creditOf===q.uid)
 // Toutes les pièces émises rattachées à un devis, avoirs compris.
 function linked(j,quote){
@@ -204,18 +208,29 @@ function apply(jobs,ops,{uid,today}){
   else if(op.t==='cut'){const n=list.findIndex(s=>digest(s)===op.key);if(n<0)adjusted=true;else list.splice(n,1)}
   else if(op.t==='new'){
    if(list.some(x=>x.uid===op.full.uid))continue
-   if(op.list==='docs')addDoc(j,copy(op.full));else list.push(copy(op.full))
+   if(op.list==='docs')addDoc(j,copy(op.full))
+   else if(op.list==='cash'&&receipt(op.full)){
+    let v=copy(op.full);adjusted=true
+    if(v.cancels){const x=list.find(y=>y.uid===v.cancels);if(!x||!canCancel(list,x))continue;v=cancelOf(x,v.date)}
+    v.at=new Date().toISOString();list.push(v)
+   }else list.push(copy(op.full))
   }
   else if(op.t==='set'){
    if(!op.list){put(j,'',j,op.set);continue}
    if(op.list==='docs'){adjusted=true;continue}
    const x=list.find(v=>v.uid===op.item)
+   if(op.list==='cash'&&receipt(x)){adjusted=true;continue}
    // Supprimé ailleurs mais modifié ici : on garde la modification.
    if(!x){list.push(copy(op.full));adjusted=true}else put(j,op.list,x,op.set)
   }
   else if(op.t==='del'){
    const n=list.findIndex(v=>v.uid===op.item);if(n<0)continue
    const x=list[n]
+   if(op.list==='cash'&&receipt(x)){
+    adjusted=true
+    if(canCancel(list,x))list.push({...cancelOf(x,today.split('/').reverse().join('-')),at:new Date().toISOString()})
+    continue
+   }
    const locked=op.list==='docs'&&(issued(x)||j.docs.some(d=>issued(d)&&d.quote===x.uid))
    if(locked||!same(x,op.was)){adjusted=true;continue}
    list.splice(n,1)
@@ -246,6 +261,6 @@ function arrange(local,remote){
   return r
  })
 }
-return {sum,round,same,area,cents,amounts,taxesOf,issued,KINDS,credits,linked,paidOn,held,netOf,left,progress,build,retentionOf,stamp,diff,apply,arrange,nextId}
+return {receipt,cancelOf,canCancel,sum,round,same,area,cents,amounts,taxesOf,issued,KINDS,credits,linked,paidOn,held,netOf,left,progress,build,retentionOf,stamp,diff,apply,arrange,nextId}
 })()
 if(typeof module!=='undefined')module.exports=Core
