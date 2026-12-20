@@ -144,5 +144,6 @@ label.check{display:flex;align-items:center;gap:10px;min-height:48px}label.check
 .conflicts{margin-bottom:18px;border-color:#e0a24d}.conflict{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}.conflict small{flex-basis:100%}.conflict button{min-height:48px;padding:10px 14px;border:1px solid #b9c8d6;border-radius:12px;background:#fff;white-space:normal;text-align:left}
 [hidden]{display:none!important}
 @media print{.paper thead{display:table-header-group}.paper tr,.paper footer{break-inside:avoid}}
+.trial{margin-left:10px;padding:5px 9px;border-radius:99px;background:#e4f7f4;color:#007569;font-size:11px;font-weight:700;letter-spacing:0;line-height:1.2;white-space:nowrap}.guest .trial{display:none}
 .linkCode{font-size:32px;letter-spacing:2px}
 .legalNote{display:block;margin:4px 0;line-height:1.45}.aboutBlock .link,.orgBlock>button.link{display:flex;align-items:center;min-height:44px;text-align:left}.aboutBlock small a,.start small a{color:inherit;text-decoration:underline}.feedbackLinks a.wide{display:flex;align-items:center;justify-content:center;text-decoration:none;box-sizing:border-box}.privacyText{max-height:60vh;overflow:auto;line-height:1.5}button.danger{background:#a3341f}#signup .sent{color:#007569}.start small{display:block;line-height:1.9}
