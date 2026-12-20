@@ -239,7 +239,7 @@ body .profitGrid .margins article{justify-content:space-between;align-items:cent
 button.trial{border:0;min-height:30px;cursor:pointer;font-family:inherit}button.trial[hidden]{display:none}.trial.alert{background:#ffe9e0;color:#a13a1c}
 .plans{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
 #planForm .plans label{display:block;margin:0;cursor:pointer}.plans input{position:absolute;opacity:0;width:1px;height:1px}
-.plans span{display:block;border:2px solid var(--line);border-radius:14px;padding:16px 14px;font-size:15px;line-height:1.5}.plans b{font-size:24px}.plans small{display:block;margin-top:4px;color:#006e64;font-weight:700}
+.plans span{display:block;border:2px solid var(--line);border-radius:14px;padding:16px 14px;font-size:15px;line-height:1.5}.plans b{font-size:24px}.plans em{display:block;font-style:normal;font-size:13px;margin-top:2px}.plans small{display:block;margin-top:4px;color:#006e64;font-weight:700}
 .plans :checked+span{border-color:#007569;background:#effaf8}.plans :focus-visible+span{outline:3px solid #12c6ac;outline-offset:2px}
 .planInfo{font-size:14px;line-height:1.55}
 #planForm label.agree,#formBox label.agree{display:flex;align-items:flex-start;gap:12px;margin:14px 0;cursor:pointer;font-weight:400;line-height:1.5;font-size:14px}.agree input{width:22px;height:22px;flex:none;margin:0;accent-color:#007569}.agree a{text-decoration:underline}
