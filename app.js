@@ -54,11 +54,22 @@ function docHeading(tab){
  (tab==='devis'?'':'<div class="balances"><section>À encaisser<small>Retards inclus</small><strong>'+money(outstanding(live))+'</strong></section><section class="'+(late?'overdue':'')+'">En retard<small>Échéance dépassée</small><strong>'+money(late)+'</strong></section></div>')
 }
 function startBill(){quote(true,-1,true)}
+// SIRET et adresse sont obligatoires : on les demande sur place, sans perdre la facture.
+function askCompany(next){
+ const d=state.details
+ formBox('Il manque vos informations','<p>Votre facture est gardée en brouillon. Elle doit porter votre adresse et votre SIRET. Vous ne les saisissez qu’une fois.</p>'+input('Adresse professionnelle','address',d.address||'','text','required maxlength="200"')+input('SIRET (14 chiffres)','siret',d.siret||'','text','required inputmode="numeric" maxlength="20"'),'Enregistrer et continuer',async v=>{
+  const siret=v.siret.replace(/\s/g,'')
+  if(!/^\d{14}$/.test(siret)||!v.address.trim())return alert('Vérifiez l’adresse et le SIRET : il faut 14 chiffres.')
+  try{await storeSettings({...state.details,address:v.address.trim(),siret},()=>{dialog.close();next()})}
+  catch{alert('Enregistrement impossible. Vérifiez la connexion.')}
+ })
+}
 // L'émission se fait sur le serveur : numéro définitif et contenu figé.
 async function issueDoc(i,k){
  const q=jobs[i].docs[k],credit=q.kind==='avoir'
  if(!q?.draft||busy)return
- if(queue.length||offline)return alert('Reconnectez-vous pour valider ce document.')
+ if(queue.length||offline)return alert('Votre document est gardé en brouillon. Reconnectez-vous pour le valider.')
+ if(!state.demo&&(!/^\d{14}$/.test(state.details.siret||'')||!String(state.details.address||'').trim()))return askCompany(()=>{manageDoc(i,k);issueDoc(i,k)})
  if(!confirm('Valider '+(credit?'cet avoir':'cette facture')+' de '+money(q.total)+' TTC ? Le numéro sera définitif et le contenu ne pourra plus être modifié. Aucun envoi au client.'))return
  busy=true
  let message
@@ -334,7 +345,7 @@ function settings(){
  <small>Carnetéo est une application <a href="https://mrdigitalsolutions.fr/" target="_blank" rel="noopener">MR Digital Solutions</a> · Version d’essai</small>
  </section></div><div>
  <h2>Informations des documents</h2><section class="orgBlock">
- ${[['Forme juridique et capital (ex. EI, SARL au capital de 5 000 €)','legal'],['Adresse professionnelle','address'],['SIRET','siret'],['Immatriculation (ex. RNE ou RCS Lyon)','register'],['N° de TVA intracommunautaire','vatNumber'],['Assurance décennale · assureur, référence, zone couverte','insurance'],['IBAN pour le règlement','iban'],['Conditions de règlement (ex. 30 % à la commande, solde à réception)','terms'],['Médiateur de la consommation (clients particuliers)','mediator']].map(([l,k])=>input(l,k,d[k],'text',k==='siret'?'pattern="[0-9]{14}" maxlength="14" title="14 chiffres"':'maxlength="200"')).join('')}
+ ${[['Forme juridique et capital (ex. EI, SARL au capital de 5 000 €)','legal'],['Adresse professionnelle','address'],['SIRET','siret'],['Immatriculation (ex. RNE ou RCS Lyon)','register'],['N° de TVA intracommunautaire','vatNumber'],['Assurance décennale · assureur, référence, zone couverte','insurance'],['IBAN pour le règlement','iban'],['Conditions de règlement (ex. 30 % à la commande, solde à réception)','terms'],['Médiateur de la consommation (clients particuliers)','mediator']].map(([l,k])=>input(l,k,d[k],'text',k==='siret'?'pattern="([0-9] *){14}" maxlength="20" inputmode="numeric" title="14 chiffres"':'maxlength="200"')).join('')}
  <label>Régime de TVA<select name="regime"><option value="">Je facture la TVA</option><option value="franchise" ${d.regime==='franchise'?'selected':''}>Franchise de TVA (art. 293 B)</option></select></label>
  <label>TVA par défaut<select name="tax">${vatOptions(d.tax??20)}</select></label>
  <small>SIRET et adresse sont nécessaires pour valider une facture. Faites vérifier vos mentions par votre comptable. Ces réglages s’appliquent aux devis et aux prochaines factures. Une facture validée garde les informations du jour de sa validation.</small>
@@ -364,6 +375,7 @@ function settings(){
  form.onsubmit=async ev=>{
  ev.preventDefault();if(ok.disabled)return
  const data={...state.details,...Object.fromEntries(new FormData(form)),logo}
+ data.siret=(data.siret||'').replace(/\s/g,'')
  if(data.regime==='franchise')data.tax='0'
  if(d.logo&&!logo&&!confirm('Retirer le logo personnalisé des documents ?'))return
  ok.disabled=true
@@ -894,20 +906,23 @@ function quote(direct=false,k=-1,bill=false){
  const old=job.docs[k]
  if(old&&!editable(old)&&!(bill&&old.invoice&&old.draft&&(old.kind||'directe')==='directe'))return manageDoc(idx,k)
  
+ const viaDocs=!old&&location.hash.startsWith('#/documents')
  linkTo(old?(bill?'factures/':'devis/')+old.id+'/modifier':'chantiers/'+(idx+1)+(bill?'/facture':'/devis'))
  const vat=Number(state.details.tax??20)
  const make=()=>({name:'',rate:0,qty:1,unit:'unité',vat})
  lines=old?structuredClone(old.lines).map(d=>({...d,vat:d.vat??old.rate??vat})):bill?[]:job.dims.map(d=>({...d,rate:catalog()[0].rate,vat}))
  if(!lines.length)lines.push(make())
- render(back(old?(bill?'Facture ':'Devis ')+old.id:'Fiche chantier',old?'manageDoc('+idx+','+k+')':'sheet()')+title(old?'Modifier '+old.id:bill?'Nouvelle facture':'Nouveau devis',e(job.client+' · '+job.title))+
- '<form id="quote"><div class="grid"><div><section class="edit">'+(bill?'<b>Facturation directe</b>'+input('Date de la prestation','done',old?.done||dateKey(),'date','required')+input('Échéance','due',old?.due||afterDays(30),'date','required'):'')+'<label>Prestation<input required id="service" maxlength="160" value="'+e(old?.service||(!bill&&job.dims.length?catalog()[0].name:'Prestations'))+'"></label><label>Bibliothèque · prix indicatifs<select id="serviceChoice"><option value="">Choisir une prestation</option>'+options(library().map(x=>x.name+' · '+money(x.rate*100)+' / '+x.unit),-1)+'</select></label><label class="check"><input type="checkbox" name="reverse" '+(old?.reverse?'checked':'')+'> Sous-traitance · autoliquidation de la TVA</label><small>'+(bill?'Sélectionnez un tarif ou saisissez la désignation et le prix ci-dessous.':'Les prix au m² s’appliquent aux surfaces relevées. Les autres prestations ajoutent une ligne.')+'</small></section><div id="lineList"></div>'+btn(icons[0]+'Ajouter une ligne','event.preventDefault();appendLine()','link')+'</div><div><section class="summary" id="amount"></section><button class="wide">'+icons[10]+(bill?'Enregistrer le brouillon':'Enregistrer le devis')+'</button><small>Vérifiez la TVA de chaque ligne.</small></div></div></form>')
+ render(back(old?(bill?'Facture ':'Devis ')+old.id:viaDocs?'Documents':'Fiche chantier',old?'manageDoc('+idx+','+k+')':viaDocs?"createPage('"+(bill?'facture':'devis')+"')":'sheet()')+title(old?'Modifier '+old.id:bill?'Nouvelle facture':'Nouveau devis',e(job.client+' · '+job.title))+
+ '<form id="quote"><div class="grid"><div><section class="edit">'+(bill?'<b>Votre facture</b>'+input('Date de la prestation','done',old?.done||dateKey(),'date','required')+input('Échéance','due',old?.due||afterDays(30),'date','required'):'')+'<label>'+(bill?'Objet de la facture':'Prestation')+'<input required id="service" maxlength="160" value="'+e(old?.service||(!bill&&job.dims.length?catalog()[0].name:'Prestations'))+'"></label><label>Bibliothèque · prix indicatifs<select id="serviceChoice"><option value="">Choisir une prestation</option>'+options(library().map(x=>x.name+' · '+money(x.rate*100)+' / '+x.unit),-1)+'</select></label><label class="check"><input type="checkbox" name="reverse" '+(old?.reverse?'checked':'')+'> Sous-traitance · autoliquidation de la TVA</label><small>'+(bill?'Sélectionnez un tarif ou saisissez la désignation et le prix ci-dessous.':'Les prix au m² s’appliquent aux surfaces relevées. Les autres prestations ajoutent une ligne.')+'</small></section><div id="lineList"></div>'+btn(icons[0]+'Ajouter une ligne','event.preventDefault();appendLine()','link')+'</div><div><section class="summary" id="amount"></section>'+(bill?'<button class="wide" value="final">'+icons[10]+'Créer la facture</button><button class="link" value="draft">Garder en brouillon</button><small>« Créer la facture » lui donne son numéro définitif, puis vous téléchargez le PDF. Vérifiez la TVA de chaque ligne.</small>':'<button class="wide">'+icons[10]+'Enregistrer le devis</button><small>Vérifiez la TVA de chaque ligne.</small>')+'</div></div></form>',viaDocs||old?3:1)
  function draw(){
  $('#lineList').innerHTML=lines.map((l,i)=>`<section class="edit lineEditor" data-index="${i}"><div class="row"><b>Ligne ${i+1}</b>${btn(icons[11],'event.preventDefault();dropLine('+i+')','plain')}</div>
- <label>Désignation<input data-key="name" maxlength="260" required value="${e(l.name)}"></label>
+ <label>Désignation<input data-key="name" placeholder="Ex. : pose de carrelage" maxlength="260" required value="${e(l.name)}"></label>
  <div class="pair"><label>Quantité<input data-key="qty" type="number" step=".0001" min=".0001" max="99999" required value="${quantity(l)||''}"></label>
  <label>Unité<select data-key="unit">${['m²','h','ml','m³','unité','forfait'].map(u=>'<option '+(u===(l.unit||'m²')?'selected':'')+'>'+u+'</option>').join('')}</select></label>
  <label>Prix unitaire HT<input data-key="rate" type="number" step=".01" min=".01" max="99999" required value="${l.rate||''}"></label>
  <label>TVA<select data-key="vat">${vatOptions(l.vat)}</select></label></div><output></output></section>`).join('')
+ // Sans cela, la touche Entrée déclenche la corbeille de la première ligne.
+ document.querySelectorAll('#quote button:not(.wide):not([value])').forEach(b=>b.type='button')
  recalc()
  }
  function recalc(){
@@ -933,12 +948,13 @@ function quote(direct=false,k=-1,bill=false){
  }
  draw()
  $('#quote').onsubmit=ev=>{
- ev.preventDefault();if(!lines.length||lines.some(l=>!l.name.trim()||!(cents(l)>0)))return alert('Vérifiez les lignes du devis.')
+ ev.preventDefault();if(!lines.length||lines.some(l=>!l.name.trim()||!(cents(l)>0)))return alert('Indiquez une désignation, une quantité et un prix pour chaque ligne.')
+ const final=bill&&ev.submitter?.value!=='draft'
  const reverse=$('#quote [name=reverse]').checked,q={...old,uid:old?.uid||crypto.randomUUID(),reverse,client:job.client,address:job.address,...amounts(lines,reverse),lines:structuredClone(lines),service:$('#service').value,date:old?.date||plainDate(dateKey()),id:old?.id||(bill?draftNumber():nextNumber(false)),status:'Brouillon'}
  if(bill)Object.assign(q,{invoice:true,draft:true,kind:'directe',due:$('#quote [name=due]').value,done:$('#quote [name=done]').value})
  q.history=old?structuredClone(old.history||[{date:old.date,text:'Création'}]):[]
  record(q,old?'Modification · retour en brouillon':bill?'Création directe du brouillon':'Création du devis')
- save(()=>{if(old)job.docs[k]=q;else job.docs.push(q)},()=>openDoc(q.uid))
+ save(()=>{if(old)job.docs[k]=q;else job.docs.push(q)},()=>{openDoc(q.uid);if(final){const hit=entries().find(x=>x.q.uid===q.uid);if(hit)issueDoc(hit.i,hit.k)}})
  }
 }
 function manageDoc(i,k){
@@ -947,7 +963,7 @@ function manageDoc(i,k){
  const action=(text,fn)=>btn(text,fn,'link')
  let actions=btn(icons[6]+'Télécharger le PDF','downloadPDF('+id+')','wide')+(blocked?'<small>PDF disponible après la reconnexion.</small>':'')
  if(q.invoice&&q.draft){
- actions=btn(icons[10]+(q.kind==='avoir'?'Valider l’avoir':'Valider la facture'),'issueDoc('+id+')','wide')+((q.kind||'directe')==='directe'?action('Modifier','quote(true,'+k+',true)'):'')+action('Supprimer le brouillon','deleteDraft('+id+')')+actions+'<small>Un brouillon ne compte pas dans les sommes à encaisser.</small>'
+ actions=btn(icons[10]+(q.kind==='avoir'?'Valider l’avoir':'Valider la facture'),'issueDoc('+id+')','wide')+((q.kind||'directe')==='directe'?action('Modifier','quote(true,'+k+',true)'):'')+action('Supprimer le brouillon','deleteDraft('+id+')')+actions+'<small>Dernière étape : validez pour obtenir le numéro définitif. Un brouillon ne compte pas dans les sommes à encaisser.</small>'
  }else if(q.kind==='avoir'){
  const f=j.docs.find(d=>d.uid===q.creditOf);if(f)actions+=action('Voir la facture '+e(f.id),'manageDoc('+i+','+j.docs.indexOf(f)+')')
  }else if(q.invoice){
