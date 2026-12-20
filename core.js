@@ -70,8 +70,10 @@ function build(j,doc){
   const done=addTaxes(credits(j,target)),taxes=[],lines=[]
   for(const t of taxesOf(target)){
    const before=done.get(t.rate)||{base:0,value:0}
-   const base=value===100?-t.base-before.base:-round(t.base*value/100)
-   const tax=value===100?-t.value-before.value:taxOf(base,t.rate)
+   let base=value===100?-t.base-before.base:-round(t.base*value/100)
+   const pctDone=sum(credits(j,target).map(x=>Number(x.value)))
+   if(Math.abs(pctDone+value-100)<1e-8)base=-t.base-before.base
+   const tax=value===100||before.base+base===-t.base?-t.value-before.value:taxOf(before.base+base,t.rate)-before.value
    if(Math.abs(before.base+base)>Math.abs(t.base))fail('Le total des avoirs dépasserait la facture.')
    if(!base&&!tax)continue
    taxes.push({rate:t.rate,base,value:tax});lines.push(line('Avoir sur '+target.id+(value<100?' · '+fr(value)+' %':''),t.rate,base))
@@ -91,7 +93,12 @@ function build(j,doc){
   for(const t of all){
    const prior=done.get(t.rate)||{base:0,value:0}
    let base,tax
-   if(doc.kind==='acompte'){base=round(t.base*pct/100);tax=taxOf(base,t.rate)}
+   if(doc.kind==='acompte'){const deposits=before.filter(d=>d.kind==='acompte')
+    const previousPct=sum(deposits.map(d=>Number(d.value)))
+    const cumulative=deposits.length===before.length
+    if(cumulative&&previousPct+pct>100.00000001)fail('Le cumul des acomptes dépasse 100 %.')
+    base=cumulative?round(t.base*(previousPct+pct)/100)-prior.base:round(t.base*pct/100)
+    tax=prior.base+base===t.base?t.value-prior.value:taxOf(prior.base+base,t.rate)-prior.value}
    else {const goal=full?t.base:round(t.base*pct/100);base=goal-prior.base;tax=(full?t.value:taxOf(goal,t.rate))-prior.value}
    if(prior.base+base>t.base)fail('Le montant dépasserait le devis. Réduisez le pourcentage ou facturez le solde.')
    taxes.push({rate:t.rate,base,value:tax})

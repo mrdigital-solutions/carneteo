@@ -26,7 +26,9 @@ function styleActions(root){
 }
 function render(content,tab=1){
  main.innerHTML=content;styleActions(main);window.scrollTo(0,0)
- document.querySelectorAll('nav div').forEach((el,i)=>el.classList.toggle('active',i===tab))
+ const activeSide=[...document.querySelectorAll('nav button[data-path]')].find(el=>location.hash==='#/'+el.dataset.path)
+ document.querySelectorAll('nav button[data-path]').forEach(el=>el.classList.toggle('active',el===activeSide))
+ document.querySelectorAll('nav div').forEach((el,i)=>el.classList.toggle('active',i===tab&&!(activeSide&&matchMedia('(min-width:1200px)').matches)))
 }
 const btn=(label,action,c='primary')=>`<button class="${c}" onclick="${action}">${label}</button>`
 const title=(name,sub,extra='')=>`<div class="row"><div><h1>${name}</h1><small>${sub}</small></div>${extra}</div>`
@@ -46,12 +48,11 @@ function createPage(type){
 }
 function docHeading(tab){
  const all=entries(),bills=all.filter(x=>x.q.invoice)
- const live=bills.filter(({q})=>!q.draft)
- const outstanding=rows=>sum(rows.map(({j,q})=>Math.max(0,Core.left(j,q))))
- const late=outstanding(live.filter(({q,j})=>docState(j,q)==='En retard'))
  const tabs=[['tous','Tous',all.length],['devis','Devis',all.length-bills.length],['factures','Factures',bills.length]]
+ if(tab==='avoirs')tabs.splice(1,1)
+ if(tab==='avoirs')tabs.push(['avoirs','Avoirs',all.filter(x=>x.q.kind==='avoir').length])
  return '<div class="docTabs" aria-label="Type de document">'+tabs.map(([slug,name,n])=>'<button '+(tab===slug?'aria-current="page"':'')+' onclick="docs(\''+slug+'\')">'+name+' <span>'+n+'</span></button>').join('')+'</div>'+
- (tab==='devis'?'':'<div class="balances"><section>À encaisser<small>Retards inclus</small><strong>'+money(outstanding(live))+'</strong></section><section class="'+(late?'overdue':'')+'">En retard<small>Échéance dépassée</small><strong>'+money(late)+'</strong></section></div>')
+ filters5(tab)
 }
 function startBill(){quote(true,-1,true)}
 // SIRET et adresse sont obligatoires : on les demande sur place, sans perdre la facture.
@@ -200,6 +201,54 @@ function decimal(input){let x=Number(input.value.replace(',','.'));return x>=0&&
 function calc(){document.querySelectorAll('output').forEach((o,i)=>o.textContent=num(area(dims[i]))+' m²');$('#total').textContent=num(total(dims))+' m²'}
 const cents=Core.cents
 
+async function composeDocument(i,k){
+ const j=jobs[i],q=j.docs[k]
+ if(busy||offline||queue.length)return alert('Attendez la synchronisation pour préparer le PDF.')
+ if(q.invoice&&q.draft)return alert('Validez la facture avant de la transmettre.')
+ const subject=docName(q)+' '+q.id+' · '+state.name
+ const text='Bonjour,\n\nVous trouverez en pièce jointe le document '+q.id+' concernant votre chantier « '+(q.title||j.title)+' ».\n\nBien cordialement,\n'+state.name
+ const name='Carneteo-'+q.id.replace(/[^A-Za-z0-9_-]/g,'-')
+ popup('Préparer l’envoi','<form id="sendDoc">'+input('Destinataire','to',j.email||'','email','required maxlength="180"')+input('Objet','subject',subject,'text','required maxlength="160"')+'<label>Message<textarea rows="6" name="body" required maxlength="2000">'+e(text)+'</textarea></label><p role="status">Préparation de la pièce jointe…</p><button disabled class="wide">Préparation…</button><small id="sendHint">Aucun envoi automatique.</small></form>')
+ const form=$('#sendDoc'),status=form.querySelector('p'),go=form.querySelector('button')
+ const stamp=state.revision
+ try{
+  const res=await post('/pdf',{uid:q.uid,revision:stamp})
+  if(!res.ok||!res.headers.get('content-type')?.includes('application/pdf'))throw Error()
+  const file=new File([await res.blob()],name+'.pdf',{type:'application/pdf'})
+  if(!form.isConnected)return
+  const canShare=!!navigator.canShare?.({files:[file]})
+  status.textContent=file.name+' · '+Math.ceil(file.size/1024)+' Ko'
+  go.textContent=canShare?'Partager avec le PDF':'Télécharger le brouillon e-mail'
+  $('#sendHint').textContent=canShare?'Choisissez votre messagerie puis vérifiez le destinataire et la pièce jointe avant l’envoi.':'Ouvrez le fichier .eml dans une messagerie compatible avec les brouillons, comme Thunderbird. Vérifiez le message et le PDF avant d’envoyer.'
+  go.disabled=false
+  const b64=bytes=>{
+   let raw=''
+   for(let p=0;p<bytes.length;p+=16384)raw+=String.fromCharCode(...bytes.subarray(p,p+16384))
+   return btoa(raw)
+  }
+  const lines=bytes=>b64(bytes).match(/.{1,76}/g).join('\r\n')
+  const enc=s=>new TextEncoder().encode(s)
+  const draft=async({to,subject,body})=>{
+   const split='ct-'+crypto.randomUUID()
+   const title=Array.from(subject).reduce((a,c,n)=>{if(n%14===0)a.push('');a[a.length-1]+=c;return a},[]).map(t=>'=?UTF-8?B?'+b64(enc(t))+'?=').join('\r\n ')
+   const msg=['X-Unsent: 1','To: '+to,'Subject: '+title,'MIME-Version: 1.0','Content-Type: multipart/mixed; boundary="'+split+'"','','--'+split,'Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',lines(enc(body)),'--'+split,'Content-Type: application/pdf; name="'+file.name+'"','Content-Disposition: attachment; filename="'+file.name+'"','Content-Transfer-Encoding: base64','',lines(new Uint8Array(await file.arrayBuffer())),'--'+split+'--',''].join('\r\n')
+   const a=document.createElement('a');a.download=name+'.eml';a.href=URL.createObjectURL(new Blob([msg],{type:'message/rfc822'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+   status.textContent='Brouillon téléchargé avec son PDF. Aucun message envoyé.'
+  }
+  form.onsubmit=async ev=>{
+   ev.preventDefault()
+   const data=Object.fromEntries(new FormData(form))
+   if(!/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(data.to)||!data.subject.trim()||!data.body.trim()){status.textContent='Vérifiez le destinataire, l’objet et le message.';return}
+   if(canShare&&ev.submitter===go){
+    try{await navigator.share({title:data.subject,text:data.body,files:[file]});status.textContent='Le partage ne préremplit pas toujours le destinataire. Vérifiez votre messagerie.'}
+    catch(err){if(err.name!=='AbortError')status.textContent='Partage indisponible. Téléchargez le brouillon ci-dessous.'}
+   }else await draft(data)
+  }
+  if(canShare){$('#sendHint').textContent='Le partage ne transmet pas l’adresse au logiciel de messagerie. Sélectionnez le destinataire avant d’envoyer.';form.insertAdjacentHTML('beforeend','<button class="link">Télécharger le brouillon avec destinataire (.eml)</button>')}
+ }catch{if(form.isConnected)status.textContent='PDF indisponible. Actualisez le document et réessayez.'}
+}
+
+
 async function downloadPDF(index,doc){
  if(queue.length||offline)return alert('Le PDF est préparé par le serveur. Il sera disponible dès la reconnexion.')
  if(busy)return;busy=true
@@ -308,9 +357,10 @@ async function resetDemo(){
  finally{busy=false}
 }
 async function storeSettings(data,next){
- const r=await post('/settings',data).catch(()=>null)
+ const r=await post('/settings',{details:data,version:state.settingsVersion||0}).catch(()=>null)
+ if(r?.status===409)return alert('Paramètres modifiés ailleurs. Rechargez la page avant de réessayer.')
  if(!r?.ok)return alert('Enregistrement impossible. Vérifiez la connexion et la taille du logo.')
- state.details=data;remember().catch(()=>{});dialog.close();next()
+ state.settingsVersion=(await r.json()).version;state.details=data;remember().catch(()=>{});dialog.close();next()
 }
 function prices(){
  popup('Bibliothèque de prix',`<small>${e(state.trade)} · ${state.details.prices?'Tarifs personnels':'Exemples à modifier'} · HT</small><form id="prices">${library().map((x,i)=>input(x.name+' · €/'+x.unit,'p'+i,x.rate,'number','min="0.01" max="99999" step="0.01" required')).join('')}<small>Les devis de surfaces utilisent les lignes au m².</small><button class="wide">Enregistrer mes prix</button></form>`)
@@ -407,10 +457,11 @@ function movements(){
 }
 function stats(rows){
  const paid=rows.filter(v=>v.val>0),inc=sum(paid.map(v=>v.val)),net=sum(rows.map(v=>v.val))
- return {inc,out:inc-net,net,avg:paid.length?money(Math.round(inc/paid.length)):'—'}
+ const refunds=-sum(rows.filter(v=>v.refund).map(v=>v.val))
+ return {inc,out:inc-net-refunds,refunds,net,avg:paid.length?money(Math.round(inc/paid.length)):'—'}
 }
 const monthly=(m,i=-1)=>movements().filter(v=>v.date.startsWith(m)&&(i<0||i===v.i))
-function strip(s){return '<div class="cashstrip">'+['Encaissé','Dépensé','Solde du mois'].map((l,i)=>'<div><small>'+l+'</small><b>'+money([s.inc,s.out,s.net][i])+'</b></div>').join('')+'</div>'}
+function strip(s){return '<div class="cashstrip">'+['Encaissé','Dépensé','Solde du mois'].map((l,i)=>'<div><small>'+l+'</small><b>'+money([s.inc,s.out,s.net][i])+'</b></div>').join('')+'</div>'+(s.refunds?'<article>Remboursé<b>'+money(s.refunds)+'</b></article>':'')}
 function finance(m=monthNow(),i=-1){
  if(!/^\d{4}-(0[1-9]|1[012])$/.test(m)||+m.slice(0,4)<1001||m>monthNow())m=monthNow()
  linkTo('finances/'+m+(i<0?'':'/'+(i+1)));const rows=monthly(m,i),s=stats(rows)
@@ -422,7 +473,7 @@ function finance(m=monthNow(),i=-1){
  <div class="filters"><label>Période<input id="period" type="month" min="1001-01" max="${monthNow()}" value="${m}"></label><label>Chantier<select id="scope"><option value="-1">Tous les chantiers</option>${opts}</select></label></div>
  <div class="grid"><div><h2>Flux du mois <span>${labelMonth(m)}</span></h2><section>${strip(s)}<article><div>Encaissement moyen<small>Par versement reçu ce mois</small></div><b>${s.avg}</b></article><article><div>Moyenne mensuelle encaissée<small>6 mois, mois affiché et mois à zéro inclus</small></div><b>${money(Math.round(sum(hist.map(h=>h.inc))/6))}</b></article></section>
  <h2>Évolution sur 6 mois</h2><section class="trend"><small><i></i> Encaissé　<i></i> Dépensé</small>${hist.map(h=>`<button onclick="finance('${h.key}',${i})" title="${money(h.out)} de dépenses"><span>${labelMonth(h.key,true)}</span><div><u style="width:${100*h.inc/max}%"></u><u style="width:${100*h.out/max}%"></u></div><b>${money(h.inc)}</b></button>`).join('')}</section></div>
- <div><h2>Mouvements <span>${rows.length} opération${rows.length>1?'s':''}</span></h2><section>${rows.map((r,n)=>`<article><div><b>${e(r.text)}</b><small>${r.date.split('-').reverse().join('/')} · ${e(jobs[r.i].client)}</small></div><b style="color:${r.val>0?'#007569':'#ae4028'}">${money(r.val)}</b>${r.k===undefined?'':btn(icons[11],'removeCash('+r.i+','+r.k+')','plain')}</article>`).join('')||'<article>Aucun mouvement enregistré ce mois.</article>'}</section><p class="hint">Le solde correspond aux encaissements moins les dépenses enregistrées. Les devis et les impayés sont exclus. Ce montant ne représente pas le bénéfice net.</p>${extraFinance(m,i)}</div></div>`,4)
+ <div><h2>Mouvements <span>${rows.length} opération${rows.length>1?'s':''}</span></h2><section>${rows.map((r,n)=>`<article><div><b>${e(r.text)}</b><small>${r.date.split('-').reverse().join('/')} · ${e(jobs[r.i].client)}</small></div><b style="color:${r.val>0?'#007569':'#ae4028'}">${money(r.val)}</b>${r.val<0&&!r.refund?btn('HT','expenseHT('+r.i+','+r.k+')','plain') : ''}${r.k===undefined||r.refund?'':btn(icons[11],'removeCash('+r.i+','+r.k+')','plain')}</article>`).join('')||'<article>Aucun mouvement enregistré ce mois.</article>'}</section><p class="hint">Le solde correspond aux encaissements moins les dépenses et remboursements enregistrés. Les devis et les impayés sont exclus. Ce montant ne représente pas le bénéfice net.</p>${extraFinance(m,i)}</div></div>`,4)
  $('#period').onchange=$('#scope').onchange=selected
 }
 function removeCash(i,k){
@@ -431,14 +482,43 @@ function removeCash(i,k){
 }
 function cashForm(){
  const m=$('#period').value,i=+$('#scope').value
- popup('Ajouter un mouvement',`<form id="cash"><label>Chantier<select required name="job">${$('#scope').innerHTML.replace(/<option[^>]*>Tous les chantiers<\/option>/,'<option value="">Choisir un chantier</option>')}</select></label><label>Opération<select name="kind"><option value="1">Encaissement</option><option value="-1">Dépense</option></select></label><label>Catégorie<select name="cat"><option>Autres</option><option>Matériaux</option><option>Transport</option><option>Outillage</option><option>Sous-traitance</option></select></label>${input('Libellé','text','','text','required maxlength="60" placeholder="Acompte, matériaux…"')}${input('Montant en euros','val','','text','inputmode="decimal" required')}${input('Date','date',m===monthNow()?dateKey():m+'-01','date','required min="1001-01-01" max="'+dateKey()+'"')}<button class="wide">Enregistrer</button></form>`)
+ popup('Ajouter un mouvement',`<form id="cash"><label>Chantier<select required name="job">${$('#scope').innerHTML.replace(/<option[^>]*>Tous les chantiers<\/option>/,'<option value="">Choisir un chantier</option>')}</select></label><label>Opération<select name="kind" onchange="this.form.elements.cost.disabled=this.value!==&quot;-1&quot;;this.form.elements.cost.parentElement.hidden=this.value!==&quot;-1&quot;"><option value="1">Encaissement</option><option value="-1">Dépense</option></select></label><label>Catégorie<select name="cat"><option>Autres</option><option>Matériaux</option><option>Transport</option><option>Outillage</option><option>Sous-traitance</option></select></label>${input('Libellé','text','','text','required maxlength="60" placeholder="Acompte, matériaux…"')}<label hidden>Coût HT (€) · facultatif<input name="cost" disabled type="number" step="0.01" min="0"></label>${input('Montant en euros','val','','text','inputmode="decimal" required')}${input('Date','date',m===monthNow()?dateKey():m+'-01','date','required min="1001-01-01" max="'+dateKey()+'"')}<button class="wide">Enregistrer</button></form>`)
  $('#cash').onsubmit=ev=>{
  ev.preventDefault();const d=Object.fromEntries(new FormData(ev.target)),val=Math.round(Number(d.val.replace(',','.'))*100)*Number(d.kind)
  if(!/^\d{1,8}([.,]\d{1,2})?$/.test(d.val)||!val||!d.text.trim())return alert('Indiquez un libellé et un montant positif avec deux décimales au maximum.')
- save(()=>{if(state.demo)jobs[0].exampleDate??=dateKey();(jobs[d.job].cash??=[]).push({text:d.text,cat:d.cat,date:d.date,val})},()=>finance(d.date.slice(0,7),i===+d.job?i:-1))
+ const costHT=val<0&&d.cost?Math.round(Number(d.cost)*100):null
+ if(costHT!=null&&costHT> -val)return alert('Le coût HT dépasse la dépense.')
+ save(()=>{if(state.demo)jobs[0].exampleDate??=dateKey();(jobs[d.job].cash??=[]).push({text:d.text,cat:d.cat,date:d.date,val,costHT})},()=>finance(d.date.slice(0,7),i===+d.job?i:-1))
  }
 }
 $('nav').insertAdjacentHTML('beforeend','<div tabindex="0" role="button" onclick="finance()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 3v18h18M8 16v-4m5 4V5m5 11V9"/></svg>Finances</div><div class="settingsNav" tabindex="0" role="button" onclick="settings()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M10 2h4l.7 2.6 2 .9 2.4-1.1 2 3.5-1.9 1.9v4.4l1.9 1.9-2 3.5-2.4-1.1-2 .9L14 22h-4l-.7-2.6-2-.9-2.4 1.1-2-3.5 1.9-1.9V9.8L2.9 7.9l2-3.5 2.4 1.1 2-.9Z"/><circle cx="12" cy="12" r="3.5"/></svg>Paramètres</div>')
+
+
+function moreMenu(){
+ const links=[['Clients','clients()'],['Finances','finance()'],['Avoirs',"docs('avoirs')"],['Bibliothèque de prix','prices()'],['Paramètres','settings()'],['Mon compte','account()']]
+ popup('Plus',links.map(([name,go])=>btn(name,'dialog.close();'+go,'link moreLink')).join(''))
+}
+function filters5(tab){
+ const defs=[['encaisser','À encaisser','Solde restant'],['retard','Dont en retard','Échéance dépassée'],['attente','Devis en attente','Envoyés aux clients']]
+ return '<div class="balances metrics5">'+defs.map(([key,name,detail])=>{
+ const amount=sum(entries().filter(x=>matches5(key,x)).map(({j,q})=>key==='attente'?q.total:Core.left(j,q)))
+ return '<button aria-pressed="'+(key===tab)+'" class="'+(key==='retard'&&amount?'urgent5':'')+'" onclick="docs(\''+(tab===key?'tous':key)+'\')">'+name+'<b>'+money(amount)+'</b><small>'+(!amount?'Tout est à jour':detail)+'</small></button>'
+ }).join('')+'</div>'
+}
+function matches5(tab,{j,q}){
+ switch(tab){
+ case 'encaisser':return Core.left(j,q)>0
+ case 'retard':return docState(j,q)==='En retard'
+ case 'attente':return !q.invoice&&q.status==='Envoyé'
+ case 'avoirs':return q.kind==='avoir'
+ case 'devis':return !q.invoice
+ case 'factures':return !!q.invoice
+ default:return true
+ }
+}
+$('nav').insertAdjacentHTML('beforeend','<button class="more5" onclick="moreMenu()"><svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><circle cx="3" cy="10" r="1.8"/><circle cx="10" cy="10" r="1.8"/><circle cx="17" cy="10" r="1.8"/></svg>Plus</button>')
+const side5=[['Clients','clients()','clients'],['Devis',"docs('devis')",'documents/devis'],['Factures',"docs('factures')",'documents/factures'],['Avoirs',"docs('avoirs')",'documents/avoirs'],['Bibliothèque de prix','prices()','prix'],['Mon compte','account()','compte']]
+side5.forEach(([label,go,path],i)=>$('nav').insertAdjacentHTML('beforeend','<button class="side5 side'+i+'" data-path="'+path+'" onclick="'+go+'">'+label+'</button>'))
 
 
 const plainDate=s=>s.split('-').reverse().join('/')
@@ -530,13 +610,14 @@ function docState(j,q){
  if(q.kind==='avoir')return 'Émis'
  const left=Core.left(j,q),credited=Core.credits(j,q).length>0
  if(left<0)return 'À rembourser'
+ if(!left&&(j.cash||[]).some(v=>v.invoice===q.id&&v.refund))return 'Remboursée'
  if(credited&&Core.netOf(j,q)===0)return 'Annulée'
  if(left>0)return q.due<dateKey()?'En retard':'À encaisser'
  return Core.held(j,q)?'Retenue en cours':'Réglée'
 }
 function reminders(){
  const pending=entries().filter(({q})=>q.status==='Envoyé'),late=entries().filter(({j,q})=>docState(j,q)==='En retard')
- const tile=(a,label,urgent)=>'<section class="'+(urgent&&a.length?'late':'neutral')+'" role="button" tabindex="0" onclick="docs(\''+(urgent?'factures':'devis')+'\')">'+label+'<strong>'+a.length+'</strong><small>'+e(a.map(x=>x.j.client).join(', ')||'Tout est à jour')+'</small></section>'
+ const tile=(a,label,urgent)=>'<section class="'+(urgent&&a.length?'late':'neutral')+'" role="button" tabindex="0" onclick="docs(\''+(urgent?'retard':'attente')+'\')">'+label+'<strong>'+a.length+'</strong><small>'+e(a.map(x=>x.j.client).join(', ')||'Tout est à jour')+'</small></section>'
  return '<h2>À relancer</h2><aside>'+tile(pending,'Devis en attente')+tile(late,'Factures en retard',true)+'</aside>'
 }
 function documents(j,i){
@@ -576,6 +657,36 @@ function releaseHeld(i,k){
  const q=jobs[i].docs[k]
  if(confirm('Réclamer la retenue de garantie de '+money(q.retention.amount)+' ?'))save(()=>(jobs[i].released??=[]).push({invoice:q.uid,date:dateKey()}),()=>openDoc(q.uid))
 }
+function refund(i,k){
+ const j=jobs[i],q=j.docs[k],max=-Core.left(j,q),id=crypto.randomUUID()
+ if(max<=0)return
+ formBox('Enregistrer un remboursement','<p>'+e(q.id)+' · '+money(max)+' à rembourser</p>'+input('Montant remboursé (€)','amount',max/100,'number','min="0.01" step="0.01" required max="'+max/100+'"')+input('Date','date',dateKey(),'date','required max="'+dateKey()+'"')+'<label>Mode de remboursement<select name="method"><option>Virement</option><option>Carte</option><option>Chèque</option><option>Espèces</option></select></label><small>Note uniquement une opération déjà réalisée. Aucun virement ne sera effectué.</small>','Enregistrer',async d=>{
+  if(busy||queue.length||offline)return alert('Attendez la synchronisation pour enregistrer un remboursement.')
+  busy=true
+  try{
+   const r=await post('/refund',{...d,uid:q.uid,id,val:Math.round(Number(d.amount)*100)})
+   if(!r.ok)return alert('Remboursement refusé. Actualisez la facture et vérifiez le montant.')
+   const x=await r.json();state.revision=x.revision;adopt(x.jobs);await remember().catch(()=>{})
+   dialog.close();openDoc(q.uid)
+  }catch{alert('Connexion interrompue. Vérifiez l’historique avant de réessayer.')}
+  finally{busy=false}
+ })
+}
+function marginReport(i){
+ return '<h2>Rentabilité par chantier</h2><p class="hint">Toutes dates · Factures HT, avoirs déduits, moins les dépenses HT saisies. Avant main-d’œuvre et autres charges.</p>'+jobs.map((j,k)=>{
+  if(i>=0&&i!==k)return ''
+  const expenses=(j.cash||[]).filter(v=>v.val<0&&!v.refund)
+  const missing=expenses.filter(x=>x.costHT==null),hours=sum((j.hours||[]).map(v=>v.h))
+  const billed=sum(j.docs.filter(Core.issued).map(q=>q.ht)),cost=sum(expenses.map(x=>x.costHT||0)),margin=billed-cost
+  return '<section class="margins"><article><div><b>'+e(j.client)+'</b><small>'+e(j.title)+'</small></div>'+btn('Chantier','openJob('+k+')','link')+'</article><article>Facturé HT<b>'+money(billed)+'</b></article>'+
+  (missing.length?missing.map(x=>btn('Préciser le HT · '+e(x.text)+' ('+money(-x.val)+')','expenseHT('+k+','+j.cash.indexOf(x)+')','link')).join(''):'<article>Dépenses HT<b>'+money(cost)+'</b></article><article><b>Marge estimée</b><strong>'+money(margin)+'</strong></article><article>Marge par heure · '+num(hours)+' h<b>'+(hours?money(Math.round(margin/hours)):'Temps à saisir')+'</b></article>')+'</section>'
+ }).join('')
+}
+function expenseHT(i,k){
+ const v=jobs[i].cash[k],m=$('#period').value,n=+$('#scope').value
+ formBox('Dépense · '+e(v.text),input('Montant HT (€)','cost',(v.costHT??-v.val)/100,'number','min="0" step="0.01" required max="'+(-v.val/100)+'"'),'Enregistrer',d=>save(()=>v.costHT=Math.round(Number(d.cost)*100),()=>finance(m,n)))
+}
+
 function pay(i,k){
  const j=jobs[i],q=j.docs[k],left=Core.left(j,q)
  formBox('Saisir un règlement',input('Montant reçu (€)','amount',left/100,'number','min="0.01" step="0.01" max="'+left/100+'" required')+input('Date','date',dateKey(),'date','required max="'+dateKey()+'"'),'Enregistrer',d=>{
@@ -659,12 +770,12 @@ async function studio(){
 function extraFinance(m,i){
  const hist=movements().filter(v=>v.date.startsWith(m)&&(i===-1||i===v.i))
  const cats=new Map()
- for(const v of hist.filter(v=>v.val<0)){let name=v.cat||'Autres';cats.set(name,(cats.get(name)||0)-v.val)}
+ for(const v of hist.filter(v=>v.val<0&&!v.refund)){let name=v.cat||'Autres';cats.set(name,(cats.get(name)||0)-v.val)}
  const s=stats(hist),last=stats(monthly(shiftMonth(m,-12),i)),goal=Number(state.details.goal||0)
  return '<h2>Analyse mensuelle</h2><section><article><div>Encaissé un an plus tôt<small>'+labelMonth(shiftMonth(m,-12))+'</small></div>'+money(last.inc)+'</article>'+
  (i<0&&!state.demo?'<article><div>Objectif mensuel<small>'+(goal?money(goal)+' · '+Math.round(s.inc*100/goal)+' %':'À définir')+'</small></div>'+btn('Modifier','goalForm()','plain')+'</article>':'')+
  [...cats].map(([k,v])=>'<article><div>'+e(k)+'</div>'+money(v)+'</article>').join('')+'</section>'+btn('Exporter les mouvements CSV','exportCash()','link')+
- (i>=0?btn('Estimer le coût du temps','estimate()','link'):'')+'<h2>Par chantier · toutes dates</h2><section>'+jobs.map((j,k)=>{if(i!==-1&&k!==i)return '';let h=sum((j.hours||[]).map(x=>x.h)),a=stats(movements().filter(v=>v.i===k));return row(e(j.client)+' · '+money(a.net),num(h)+' h · '+(h?money(Math.round(a.net/h))+' de solde/h':'Temps non renseigné'),'openJob('+k+')')}).join('')+'</section>'
+ (i>=0?btn('Estimer le coût du temps','estimate()','link'):'')+marginReport(i)
 }
 function goalForm(){let m=$('#period').value;formBox('Objectif mensuel',input('Encaissements visés (€)','value',Number(state.details.goal||0)/100,'number','min="0" step=".01" required'),'Enregistrer',v=>storeSettings({...state.details,goal:Math.round(Number(v.value)*100)},()=>finance(m)))}
 function exportCash(){
@@ -676,18 +787,47 @@ function exportCash(){
 
 
 // Chaque modification part dans une file conservée sur l'appareil, puis vers le serveur.
+let dirtyPeer=false
+window.addEventListener('storage',e=>{if(e.key==='ctChanges')dirtyPeer=true})
 let queue=[],base=[],offline=false,expired=false
-async function localData(method,data){
- const id='space-'+localStorage.ctSpace
+// Une transaction par espace. Un onglet ne peut retirer que les lots confirmés par le serveur.
+async function localData(method,data,added,acked=[]){
+ const space=state?.space||localStorage.ctSpace,id='space-'+space
  return new Promise((ok,fail)=>{
  const r=indexedDB.open('carneteo-field',1)
  r.onupgradeneeded=()=>r.result.createObjectStore('spaces')
  r.onerror=()=>fail(r.error)
- r.onsuccess=()=>{const db=r.result,tx=db.transaction('spaces','readwrite'),store=tx.objectStore('spaces')
- const q=method==='put'?store.put(data,id):store[method](id)
- tx.oncomplete=()=>{ok(q.result);db.close()};tx.onabort=()=>{fail(tx.error);db.close()}}
+ r.onsuccess=()=>{
+  const db=r.result,tx=db.transaction('spaces','readwrite'),store=tx.objectStore('spaces')
+  const q=store.get(id)
+  let result
+  q.onsuccess=()=>{
+   const old=q.result
+   if(method==='get'){result=old;return}
+   if(method==='delete'){store.delete(id);return}
+   const previous=old?.queue||[],removed=new Set(acked)
+   const pending=previous.filter(b=>!removed.has(b.id))
+   const newer=old&&old.state.revision>data.state.revision
+   const options={uid:()=>crypto.randomUUID(),today:plainDate(dateKey())}
+   if(added){
+    if(old&&(newer||previous.length||old.state.revision===data.state.revision)){
+     if(!previous.some(b=>b.id===added.id))Core.apply(old.state.jobs,added.ops,options)
+     result={state:old.state,queue:[...pending,added]}
+    }else result=data
+   }else if(newer||old&&previous.length&&!acked.length&&old.state.revision===data.state.revision){
+    result={state:old.state,queue:pending}
+    if(!newer)result.state.details=data.state.details
+   }else{
+    result={state:data.state,queue:pending}
+    for(const b of pending)Core.apply(result.state.jobs,b.ops,options)
+   }
+   store.put(result,id)
+  }
+  tx.oncomplete=()=>{ok(result);db.close()};tx.onabort=()=>{fail(tx.error);db.close()}
+ }
  })
 }
+
 function statusBar(message){
  const todo=(jobs||[]).findIndex(j=>j.conflicts?.length)
  let el=$('#sync')
@@ -701,7 +841,7 @@ function signAgain(){localStorage.removeItem('ct');location.hash='#/connexion';l
 function backup(){
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:'application/json'}));a.download='Carneteo-'+dateKey()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
 }
-async function remember(){await localData('put',{state,queue})}
+async function remember(added,acked){return localData('put',structuredClone({state,queue}),added,acked)}
 // Reprend le dossier du serveur en gardant l'écran et le document ouverts.
 function adopt(remote){
  const [page,id]=location.hash.slice(2).split('/'),doc=['devis','factures'].includes(page)?entries().find(x=>x.q.id===id&&Boolean(x.q.invoice)===(page==='factures'))?.q.uid:null
@@ -722,17 +862,21 @@ async function flush(){
  if(!r.ok)throw Error(r.status===413?'Espace plein : réduisez le nombre de photos ou de mémos.':'Enregistrement refusé par le serveur.')
  const d=await r.json().catch(()=>null)
  if(!d){offline=true;statusBar();return false}
+ const acked=queue.map(b=>b.id)
  queue=[];state.revision=d.revision;if(d.jobs)adopt(d.jobs)
- await remember().catch(()=>{});statusBar()
+ const latest=await remember(null,acked).catch(()=>null)
+ if(latest&&(latest.queue.length||latest.state.revision>d.revision)){queue=latest.queue;state.revision=latest.state.revision;adopt(latest.state.jobs)}
+ statusBar()
  return Boolean(d.jobs)
 }
 async function persist(){
  Core.stamp(jobs,()=>crypto.randomUUID())
  const ops=Core.diff(base,jobs);if(!ops.length)return
  const before=base,lot={id:crypto.randomUUID(),ops}
- const undo=async()=>{queue=queue.filter(x=>x!==lot);base=before;state.jobs=structuredClone(before);await remember().catch(()=>{})}
+ const undo=async()=>{queue=queue.filter(x=>x!==lot);base=before;state.jobs=structuredClone(before);await remember(null,[lot.id]).catch(()=>{})}
  queue.push(lot);base=structuredClone(jobs)
- const kept=await remember().then(()=>true,()=>false)
+ const cached=await remember(lot).catch(()=>null),kept=!!cached
+ if(cached){try{localStorage.ctChanges=lot.id}catch{}queue=cached.queue;if(cached.state.revision>=state.revision){state.revision=cached.state.revision;adopt(cached.state.jobs)}}
  try{await flush()}catch(err){await undo();throw err}
  if(queue.length&&!kept){await undo();throw Error('Hors ligne et stockage de l’appareil indisponible : modification non enregistrée.')}
 }
@@ -742,7 +886,11 @@ async function refresh(){
  busy=true
  let changed=false
  try{
-  if(queue.length)changed=await flush()
+  if(!queue.length&&dirtyPeer){
+   dirtyPeer=false;const cached=await localData('get').catch(()=>null)
+   if(cached?.queue.length){queue=cached.queue;state.revision=cached.state.revision;adopt(cached.state.jobs);changed=true}
+  }
+  if(queue.length)changed=await flush()||changed
   else{
    const get=url=>fetch(API+url,{headers:{authorization:localStorage.ct}}),was=offline
    const r=await get('/rev').catch(()=>null)
@@ -750,9 +898,9 @@ async function refresh(){
    else if(r.status===401){offline=false;expired=true}
    else{
     offline=false
-    if((await r.json()).revision!==state.revision){
+    const rev=await r.json();if(rev.revision!==state.revision||rev.settingsVersion!==state.settingsVersion){
      const full=await get('/data')
-     if(full.ok){const d=await full.json();state.revision=d.revision;state.details=d.details;adopt(d.jobs);await remember().catch(()=>{});changed=true}
+     if(full.ok){const d=await full.json();state.revision=d.revision;state.settingsVersion=d.settingsVersion;state.details=d.details;adopt(d.jobs);await remember().catch(()=>{});changed=true}
     }
    }
    if(was!==offline||expired||changed)statusBar()
@@ -777,7 +925,7 @@ async function loadSpace(){
  if(queue.length){state.jobs=saved.state.jobs;state.revision=saved.state.revision}
  jobs=state.jobs;base=structuredClone(jobs)
  if(server&&state.space==='tiles'&&localStorage['ct.tiles.preview']){
-  if(!Object.keys(state.details).length)try{const d=JSON.parse(localStorage['ct.tiles.preview']);if((await post('/settings',d)).ok)state.details=d}catch{}
+  if(!Object.keys(state.details).length)try{const d=JSON.parse(localStorage['ct.tiles.preview']);if((await post('/settings',{details:d,version:0})).ok){state.details=d;state.settingsVersion=1}}catch{}
   localStorage.removeItem('ct.tiles.preview')
  }
  if(server&&!queue.length)await remember().catch(()=>{})
@@ -786,7 +934,7 @@ async function loadSpace(){
  routeReady=true;statusBar();dispatch();if(server)setTimeout(refresh,10)
 }
 async function logout(){
- if(queue.length||busy)return alert('Attendez la synchronisation avant de quitter.')
+ if(queue.length||busy||(await localData('get').catch(()=>null))?.queue.length)return alert('Attendez la synchronisation avant de quitter.')
  try{await post('/logout',{})}catch{return alert('Reconnectez-vous au serveur pour quitter.')}
  await localData('delete').catch(()=>{});localStorage.removeItem('ct');sessionStorage.removeItem('ct');history.replaceState(null,'','/');location.reload()
 }
@@ -867,9 +1015,9 @@ function sheet(){
 function allJobs(){registry(false)}
 function docs(tab="tous"){registry(true,tab)}
 function registry(isDoc,tab='tous'){
- if(!['tous','devis','factures'].includes(tab))tab='tous'
+ if(!['tous','devis','factures','encaisser','retard','attente','avoirs'].includes(tab))tab='tous'
  linkTo(isDoc?'documents'+(tab==='tous'?'':'/'+tab):'chantiers')
- const data=isDoc?entries().filter(({q})=>tab==='tous'||Boolean(q.invoice)===(tab==='factures')).map(({q,j,i,k})=>({name:docName(q)+' '+q.id,client:j.client,detail:j.title,status:docState(j,q),sum:q.total,sub:q.date,open:'manageDoc('+i+','+k+')'})):
+ const data=isDoc?entries().filter(x=>matches5(tab,x)).map(({q,j,i,k})=>({name:docName(q)+' '+q.id,client:j.client,detail:j.title,status:docState(j,q),sum:q.total,sub:q.date,open:'manageDoc('+i+','+k+')'})):
  jobs.map((j,i)=>({name:j.title,client:j.client,detail:j.address,status:jobStatus(j),sub:j.percent+' %',sum:sum(j.docs.filter(x=>x.invoice&&!x.draft).map(x=>x.total)),open:'openJob('+i+')'}))
  const headers=[isDoc?'Document':'Chantier','Client',isDoc?'Chantier':'Adresse',isDoc?'Émis le':'Avancement','Statut',isDoc?'Total TTC':'Facturé TTC']
  render(title(isDoc?'Documents':'Chantiers',isDoc?'Devis et factures':jobs.length+' dossiers',isDoc?creationTabs():btn(icons[0]+'Créer un chantier','newJob()'))+(isDoc?docHeading(tab):'')+
@@ -962,12 +1110,14 @@ function manageDoc(i,k){
  select(i);linkTo((q.invoice?'factures/':'devis/')+q.id)
  const action=(text,fn)=>btn(text,fn,'link')
  let actions=btn(icons[6]+'Télécharger le PDF','downloadPDF('+id+')','wide')+(blocked?'<small>PDF disponible après la reconnexion.</small>':'')
+ if(!blocked&&!(q.invoice&&q.draft))actions+=action('Préparer un e-mail','composeDocument('+id+')')
  if(q.invoice&&q.draft){
  actions=btn(icons[10]+(q.kind==='avoir'?'Valider l’avoir':'Valider la facture'),'issueDoc('+id+')','wide')+((q.kind||'directe')==='directe'?action('Modifier','quote(true,'+k+',true)'):'')+action('Supprimer le brouillon','deleteDraft('+id+')')+actions+'<small>Dernière étape : validez pour obtenir le numéro définitif. Un brouillon ne compte pas dans les sommes à encaisser.</small>'
  }else if(q.kind==='avoir'){
  const f=j.docs.find(d=>d.uid===q.creditOf);if(f)actions+=action('Voir la facture '+e(f.id),'manageDoc('+i+','+j.docs.indexOf(f)+')')
  }else if(q.invoice){
  actions+='<p>Échéance '+plainDate(q.due)+' · '+(left<0?'À rembourser '+money(-left):'Reste '+money(left))+'</p>'
+ if(left<0)actions+=action('Enregistrer un remboursement','refund('+id+')')
  if(left>0)actions+=action('Saisir un règlement','pay('+id+')')+action('Préparer une relance','docText('+id+')')
  if(Core.held(j,q))actions+='<p>Retenue de garantie '+money(q.retention.amount)+'</p>'+action('Réclamer la retenue','releaseHeld('+id+')')
  if(Core.netOf(j,q)>0)actions+=action('Créer un avoir','creditNote('+id+')')
@@ -984,7 +1134,7 @@ function manageDoc(i,k){
  if(q.status==='Envoyé')actions+=action('Préparer une relance','docText('+id+')')
  }
  const hist=q.history||[{date:q.date,text:'Création'}]
- const payments=q.invoice?(j.cash||[]).filter(v=>v.invoice===q.id).map(v=>({date:plainDate(v.date),text:'Règlement · '+money(v.val)})):[]
+ const payments=q.invoice?(j.cash||[]).filter(v=>v.invoice===q.id).map(v=>({date:plainDate(v.date),text:v.refund?v.text+' · '+money(-v.val):'Règlement · '+money(v.val)})):[]
  render(back(q.invoice?'Factures':'Devis',q.invoice?"docs('factures')":"docs('devis')")+title(docName(q)+' <span class="nowrap">'+e(q.id)+'</span>',e(j.title),badge(docState(j,q)))+'<div class="detailgrid"><section class="preview">'+paper(j,q)+'</section><div class="rail"><section class="edit"><h2>Actions</h2>'+actions+action('Voir le chantier','openJob('+i+')')+action('Logo et paramètres','settings()')+'</section><section class="edit"><h2>Historique</h2>'+[...hist,...payments].reverse().map(v=>'<p><small>'+e(v.date)+'</small>'+e(v.text)+'</p>').join('')+'</section></div></div>',3)
 }
 function changeStatus(i,k,s){const q=jobs[i].docs[k];save(()=>{q.status=s;record(q,'Statut · '+s)},()=>manageDoc(i,k))}
