@@ -414,7 +414,11 @@ async function linkDevice(){
  const {code}=await r.json()
  popup('Connecter un autre appareil','<p>Sur l’autre appareil, ouvrez <b>'+e(location.host)+'</b>, choisissez Connexion, puis entrez :</p><p>E-mail<br><b>'+e(state.email)+'</b></p><p>Code<br><b class="linkCode">'+code.slice(0,4)+' '+code.slice(4)+'</b></p><small>Valable 10 minutes, une seule fois. Ne le communiquez à personne.</small>')
 }
-function account(){popup(e(state.name),'<p>'+e(state.demo?'Démonstration · '+(state.space==='tiles'?'Espace commun à cet ordinateur':'Votre copie personnelle'):state.email+' · '+state.trade)+'</p>'+btn('Paramètres','settings()','wide')+(state.demo?'':btn('Bibliothèque de prix','prices()','link'))+(state.demo?'':btn('Connecter un autre appareil','linkDevice()','link'))+btn('Répertoire clients','dialog.close();clients()','link')+btn('Exporter mon espace JSON','backup()','link')+btn('Donner mon avis','feedback()','link')+(state.demo&&state.space!=='tiles'?btn('Remettre la démo à zéro','resetDemo()','link'):'')+btn(state.demo?'Quitter la démo':'Me déconnecter','logout()','link'))}
+function aboutCarneteo(){
+ dialog.close()
+ popup('À propos de Carnetéo','<p>Du relevé de cotes à la facture, Carnetéo accompagne les artisans sur leurs chantiers.</p><p>Une application de <a href="https://mrdigitalsolutions.fr/" target="_blank" rel="noopener">MR Digital Solutions</a></p><p><a href="mailto:contact@mrdigitalsolutions.fr">contact@mrdigitalsolutions.fr</a></p><a class="link" href="https://mrdigitalsolutions.fr/mentions-legales/" target="_blank" rel="noopener">Mentions légales</a>')
+}
+function account(){popup(e(state.name),'<p>'+e(state.demo?'Démonstration · '+(state.space==='tiles'?'Espace commun à cet ordinateur':'Votre copie personnelle'):state.email+' · '+state.trade)+'</p>'+btn('Paramètres','settings()','wide')+(state.demo?'':btn('Bibliothèque de prix','prices()','link'))+(state.demo?'':btn('Connecter un autre appareil','linkDevice()','link'))+btn('Répertoire clients','dialog.close();clients()','link')+btn('Exporter mon espace JSON','backup()','link')+btn('Donner mon avis','feedback()','link')+(state.demo&&state.space!=='tiles'?btn('Remettre la démo à zéro','resetDemo()','link'):'')+btn('À propos de Carnetéo','aboutCarneteo()','link')+btn(state.demo?'Quitter la démo':'Me déconnecter','logout()','link'))}
 function dateKey(){const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
 
 function dashboard(){
@@ -549,7 +553,7 @@ function finance(m=monthNow(),i=-1){
  <div class="filters"><label>Période<input id="period" type="month" min="1001-01" max="${monthNow()}" value="${m}"></label><label>Chantier<select id="scope"><option value="-1">Tous les chantiers</option>${opts}</select></label></div>
  <div class="grid"><div><h2>Flux du mois <span>${labelMonth(m)}</span></h2><section>${strip(s)}<article><div>Encaissement moyen<small>Par versement reçu ce mois</small></div><b>${s.avg}</b></article><article><div>Moyenne mensuelle encaissée<small>6 mois, mois affiché et mois à zéro inclus</small></div><b>${money(Math.round(sum(hist.map(h=>h.inc))/6))}</b></article></section>
  <h2>Évolution sur 6 mois</h2><section class="trend"><small><i></i> Encaissé　<i></i> Dépensé</small>${hist.map(h=>`<button onclick="finance('${h.key}',${i})" title="${money(h.out)} de dépenses"><span>${labelMonth(h.key,true)}</span><div><u style="width:${100*h.inc/max}%"></u><u style="width:${100*h.out/max}%"></u></div><b>${money(h.inc)}</b></button>`).join('')}</section></div>
- <div><h2>Mouvements <span>${rows.length} opération${rows.length>1?'s':''}</span></h2><section>${rows.map((r,n)=>`<article><div><b>${e(r.text)}</b><small>${r.date.split('-').reverse().join('/')} · ${e(jobs[r.i].client)}</small></div><b style="color:${r.val>0?'#007569':'#ae4028'}">${money(r.val)}</b>${r.val<0&&!r.refund?btn('HT','expenseHT('+r.i+','+r.k+')','plain') : ''}${r.k===undefined||r.refund?'':btn(icons[11],'removeCash('+r.i+','+r.k+')','plain')}</article>`).join('')||'<article>Aucun mouvement enregistré ce mois.</article>'}</section><p class="hint">Le solde correspond aux encaissements moins les dépenses et remboursements enregistrés. Les devis et les impayés sont exclus. Ce montant ne représente pas le bénéfice net.</p>${extraFinance(m,i)}</div></div>`,4)
+ <div><h2>Mouvements <span>${rows.length} opération${rows.length>1?'s':''}</span></h2><section>${rows.map((r,n)=>`<article><div><b>${e(r.text)}</b><small>${r.date.split('-').reverse().join('/')} · ${e(jobs[r.i].client)}</small></div><b style="color:${r.val>0?'#007569':'#ae4028'}">${money(r.val)}</b>${r.val<0&&!r.refund?btn('HT','expenseHT('+r.i+','+r.k+')','plain') : ''}${r.k===undefined||r.refund?'':btn(icons[11],'removeCash('+r.i+','+r.k+')','plain')}</article>`).join('')||'<article>Aucun mouvement enregistré ce mois.</article>'}</section><p class="hint">Le solde correspond aux encaissements moins les dépenses et remboursements enregistrés. Les devis et les impayés sont exclus. Ce montant ne représente pas le bénéfice net.</p>${extraFinance(m,i)}</div></div>${marginReport(i)}`,4)
  $('#period').onchange=$('#scope').onchange=selected
 }
 function removeCash(i,k){
@@ -593,6 +597,7 @@ function matches5(tab,{j,q}){
  }
 }
 $('nav').insertAdjacentHTML('beforeend','<button class="more5" onclick="moreMenu()"><svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><circle cx="3" cy="10" r="1.8"/><circle cx="10" cy="10" r="1.8"/><circle cx="17" cy="10" r="1.8"/></svg>Plus</button>')
+$('nav').insertAdjacentHTML('beforeend','<button class="publisher8" onclick="aboutCarneteo()">Une application de <b>MR Digital Solutions</b></button>')
 const side5=[['Clients','clients()','clients'],['Devis',"docs('devis')",'documents/devis'],['Factures',"docs('factures')",'documents/factures'],['Avoirs',"docs('avoirs')",'documents/avoirs'],['Bibliothèque de prix','prices()','prix'],['Mon compte','account()','compte']]
 side5.forEach(([label,go,path],i)=>$('nav').insertAdjacentHTML('beforeend','<button class="side5 side'+i+'" data-path="'+path+'" onclick="'+go+'">'+label+'</button>'))
 
@@ -787,14 +792,14 @@ function refund(i,k){
  })
 }
 function marginReport(i){
- return '<h2>Rentabilité par chantier</h2><p class="hint">Toutes dates · Factures HT, avoirs déduits, moins les dépenses HT saisies. Avant main-d’œuvre et autres charges.</p>'+jobs.map((j,k)=>{
+ return '<div class="profitBlock"><h2>Rentabilité par chantier</h2><p class="hint">Toutes dates · Factures HT, avoirs déduits, moins les dépenses HT saisies. Avant main-d’œuvre et autres charges.</p><div class="profitGrid">'+jobs.map((j,k)=>{
   if(i>=0&&i!==k)return ''
   const expenses=(j.cash||[]).filter(v=>v.val<0&&!v.refund)
   const missing=expenses.filter(x=>x.costHT==null),hours=sum((j.hours||[]).map(v=>v.h))
   const billed=sum(j.docs.filter(Core.issued).map(q=>q.ht)),cost=sum(expenses.map(x=>x.costHT||0)),margin=billed-cost
-  return '<section class="margins"><article><div><b>'+e(j.client)+'</b><small>'+e(j.title)+'</small></div>'+btn('Chantier','openJob('+k+')','link')+'</article><article>Facturé HT<b>'+money(billed)+'</b></article>'+
+  return '<section class="margins"><article><div><b>'+e(j.client)+'</b><small>'+e(j.title)+'</small></div>'+btn('Chantier ↗','openJob('+k+')','link')+'</article><article>Facturé HT<b>'+money(billed)+'</b></article>'+
   (missing.length?missing.map(x=>btn('Préciser le HT · '+e(x.text)+' ('+money(-x.val)+')','expenseHT('+k+','+j.cash.indexOf(x)+')','link')).join(''):'<article>Dépenses HT<b>'+money(cost)+'</b></article><article><b>Marge estimée</b><strong>'+money(margin)+'</strong></article><article>Marge par heure · '+num(hours)+' h<b>'+(hours?money(Math.round(margin/hours)):'Temps à saisir')+'</b></article>')+'</section>'
- }).join('')
+ }).join('')+'</div></div>'
 }
 function expenseHT(i,k){
  const v=jobs[i].cash[k],m=$('#period').value,n=+$('#scope').value
@@ -889,7 +894,7 @@ function extraFinance(m,i){
  return '<h2>Analyse mensuelle</h2><section><article><div>Encaissé un an plus tôt<small>'+labelMonth(shiftMonth(m,-12))+'</small></div>'+money(last.inc)+'</article>'+
  (i<0&&!state.demo?'<article><div>Objectif mensuel<small>'+(goal?money(goal)+' · '+Math.round(s.inc*100/goal)+' %':'À définir')+'</small></div>'+btn('Modifier','goalForm()','plain')+'</article>':'')+
  [...cats].map(([k,v])=>'<article><div>'+e(k)+'</div>'+money(v)+'</article>').join('')+'</section>'+btn('Exporter les mouvements CSV','exportCash()','link')+
- (i>=0?btn('Estimer le coût du temps','estimate()','link'):'')+marginReport(i)
+ (i>=0?btn('Estimer le coût du temps','estimate()','link'):'')
 }
 function goalForm(){let m=$('#period').value;formBox('Objectif mensuel',input('Encaissements visés (€)','value',Number(state.details.goal||0)/100,'number','min="0" step=".01" required'),'Enregistrer',v=>storeSettings({...state.details,goal:Math.round(Number(v.value)*100)},()=>finance(m)))}
 function exportCash(){
@@ -1283,7 +1288,7 @@ function paper(j,q){
  <h2>${e(q.title||j.title)} · ${e(q.service)}</h2>${documentInfo(q)}
  <table><thead><tr><th>Désignation</th><th>Qté</th><th>PU HT</th><th>TVA</th><th>Total HT</th></tr></thead><tbody>${q.lines.map(d=>`<tr><td>${e(d.name)}${d.qty==null?'<small>'+num(d.l)+' × '+num(d.w)+' m</small>':''}</td><td>${num(quantity(d))} ${e(d.unit||'m²')}</td><td>${money(Math.round(d.rate*100))}</td><td>${q.reverse?'—':num(Number(d.vat??q.rate??0))+' %'}</td><td>${money(cents(d))}</td></tr>`).join('')}</tbody></table>
  <footer>${totals(q)}</footer>${q.reverse?'<p>Autoliquidation de la TVA : taxe due par le preneur.</p>':''}
- ${!q.invoice&&/^data:image\/png;base64,[a-zA-Z0-9+\/=]+$/.test(q.sign)?'<div>Bon pour accord · '+e(q.agreed)+'<br><img width="160" src="'+q.sign+'"></div>':''}
+ ${!q.invoice&&/^data:image\/png;base64,[a-zA-Z0-9+\/=]+$/.test(q.sign)?'<div>Bon pour accord · '+e(q.agreed)+'<br><img width="160" src="'+q.sign+'"></div>':!q.invoice&&!['Accepté','Facturé','Refusé'].includes(q.status)?'<div class="agreement8"><div><b>Bon pour accord</b><small>Date et signature du client</small></div><div></div></div>':''}
  <hr>${legalNotes(q,by)}</div>`
 }
 
