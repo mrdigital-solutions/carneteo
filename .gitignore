@@ -1,0 +1,10 @@
+/app.js
+/core.js
+/style.css
+/manifest.webmanifest
+/maskable.png
+/LICENSE-lucide.txt
+/LICENSE-source*
+/LICENSE-space*
+/decouvrir/*
+!/decouvrir/index.html

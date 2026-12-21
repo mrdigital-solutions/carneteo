@@ -1,0 +1,14 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="robots" content="noindex"><title>Carnetéo</title><script>
+// L'application a changé d'adresse. Elle seule peut reprendre ici la connexion et les dossiers de cet appareil.
+const APP='https://app.carneteo.mrdigitalsolutions.fr'
+const spaces=fn=>new Promise((ok,fail)=>{const r=indexedDB.open('carneteo-field',1);r.onupgradeneeded=()=>r.result.createObjectStore('spaces');r.onerror=()=>fail(r.error);r.onsuccess=()=>{const db=r.result,tx=db.transaction('spaces','readwrite'),out=fn(tx.objectStore('spaces'));tx.oncomplete=()=>{db.close();ok(out)};tx.onabort=()=>{db.close();fail(tx.error)}}})
+addEventListener('message',async e=>{
+ if(e.origin!==APP||e.source!==parent||parent===window)return
+ const say=m=>parent.postMessage({carneteo:e.data?.ask,...m},APP)
+ try{
+  if(e.data?.ask==='take'){const list=[];await spaces(s=>{s.openCursor().onsuccess=v=>{const c=v.target.result;if(c){list.push([c.key,c.value]);c.continue()}}});say({ct:localStorage.ct||'',space:localStorage.ctSpace||'',list})}
+  if(e.data?.ask==='done'){await spaces(s=>{s.clear()});for(const k of ['ct','ctSpace','ctChanges'])localStorage.removeItem(k);say({})}
+  if(e.data?.ask==='push-off'){const reg=await navigator.serviceWorker?.getRegistration('/'),sub=await reg?.pushManager.getSubscription();await sub?.unsubscribe();say({})}
+ }catch{say({failed:true})}
+})
+</script></html>
