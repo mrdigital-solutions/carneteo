@@ -350,7 +350,7 @@ function welcome(mode='signup'){if(!location.hash||['#/connexion','#/inscription
  <form id="signup">${input('E-mail','email','','email','required autocomplete="email" placeholder="nom@entreprise.fr" maxlength="180"')}
  ${login?input('Clé personnelle ou code à 8 chiffres','key','','password','required autocomplete="current-password"')+'<small>Sur un nouveau téléphone : ouvrez Carnetéo sur l’appareil déjà connecté, touchez vos initiales puis « Connecter un autre appareil ».</small><button type="button" class="link lostKey" onclick="lostKey()">Clé perdue ? Recevoir un code par e-mail</button>':input('Nom de l’entreprise','name','','text','required maxlength="80" placeholder="Atelier Rivière"')+`<label>Métier<select name="trade" required><option value="">Choisir un métier</option>${Object.keys(trades).map(t=>'<option>'+t+'</option>').join('')}</select></label><small>Votre métier prépare des tarifs d’exemple modifiables.</small>${window.CARNETEO?.open?'':input('Code d’invitation','invite',sessionStorage.ctInvite||'','text','required autocomplete="off" maxlength="80"')}`}
  <div role="alert"></div>${login?'':'<small>30 jours gratuits avec toutes les fonctions, sans carte bancaire. En créant votre espace, vous confirmez agir pour votre activité professionnelle et acceptez les conditions générales de vente.</small>'}<button class="wide">${login?'Me connecter':'Créer mon espace'} ${icons[1]}</button></form>
- <small>Ensuite : version gratuite avec 2 documents par mois, ou documents illimités à 19,90 € par mois avec engagement d’un an, 24,90 € par mois sans engagement, ou 219 € par an.${window.CARNETEO?.open?'':' Accès sur invitation.'}<br>Une application <a href="#" onclick="legal();return false">MR Digital Solutions</a></small>${btn('Conditions générales de vente','useTerms()','link')}${btn('Confidentialité','privacy()','link')}</section></div>`
+ <small>Ensuite : version gratuite avec 2 documents par mois, ou documents illimités à 19,90 € par mois avec engagement d’un an, 24,90 € par mois sans engagement, ou 219 € par an.${window.CARNETEO?.open?'':' Accès sur invitation.'}<br>Une application <a href="#" onclick="legal();return false">MR Digital Solutions</a></small><a class="link" href="/decouvrir/">Découvrir Carnetéo</a>${btn('Conditions générales de vente','useTerms()','link')}${btn('Confidentialité','privacy()','link')}</section></div>`
  $('#signup').onsubmit=ev=>{ev.preventDefault();authenticate(mode,Object.fromEntries(new FormData(ev.target)))}
 }
 async function authenticate(mode,body){
@@ -1251,6 +1251,7 @@ setInterval(refresh,8000)
 window.addEventListener('online',refresh)
 document.addEventListener('visibilitychange',refresh)
 async function loadSpace(){
+ if(window.VITRINE)return
  if(!localStorage.ct){routeReady=true;return welcome(location.hash&&location.hash!=='#/inscription'?'login':'signup')}
  const r=await fetch(API+'/data',{headers:{authorization:localStorage.ct}}).catch(()=>null)
  if(r?.status===401){routeReady=true;localStorage.removeItem('ct');return welcome('login')}
